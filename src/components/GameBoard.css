@@ -1,0 +1,26 @@
+.game-board {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background-color: #f0f8ff;
+  padding: 20px;
+  border-radius: 10px;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+.board-square {
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.board-square:hover {
+  transform: scale(1.05);
+  filter: brightness(0.95);
+}
+
+.station-name {
+  font-family: 'Hiragino Sans', 'Meiryo', sans-serif;
+  font-weight: bold;
+  pointer-events: none;
+  user-select: none;
+}
