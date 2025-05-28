@@ -1,0 +1,54 @@
+.dice-container {
+  display: inline-block;
+  margin: 20px 0;
+}
+
+.dice {
+  width: 100px;
+  height: 100px;
+  transform-style: preserve-3d;
+  transition: transform 0.1s ease;
+}
+
+.dice-container.rolling .dice {
+  animation: rollDice 1s ease-in-out;
+}
+
+@keyframes rollDice {
+  0% {
+    transform: rotateX(0deg) rotateY(0deg);
+  }
+  25% {
+    transform: rotateX(360deg) rotateY(180deg);
+  }
+  50% {
+    transform: rotateX(720deg) rotateY(360deg);
+  }
+  75% {
+    transform: rotateX(1080deg) rotateY(540deg);
+  }
+  100% {
+    transform: rotateX(1440deg) rotateY(720deg);
+  }
+}
+
+.dice svg {
+  filter: drop-shadow(2px 2px 4px rgba(0, 0, 0, 0.3));
+}
+
+.dice-dot {
+  transition: all 0.2s ease;
+}
+
+.dice-container.rolling .dice-dot {
+  animation: dotPulse 0.2s ease-in-out infinite;
+}
+
+@keyframes dotPulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(0.8);
+  }
+}

@@ -49,3 +49,44 @@
 .leaflet-tooltip::before {
   border-top-color: #333;
 }
+
+/* 移動可能な駅のアニメーション */
+@keyframes pulse {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.2);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.leaflet-interactive {
+  transition: all 0.3s ease;
+}
+
+/* プレイヤーがいる駅のアニメーション */
+@keyframes stationPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.2);
+    opacity: 0.8;
+  }
+}
+
+/* プレイヤーマーカーのアニメーション */
+@keyframes playerPulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(255, 215, 0, 0.7);
+  }
+  50% {
+    transform: scale(1.1);
+    box-shadow: 0 0 0 10px rgba(255, 215, 0, 0);
+  }
+}
