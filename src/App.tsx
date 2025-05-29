@@ -1,101 +1,70 @@
-import { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import './App.css';
 import GameMap from './components/GameMap';
+import DiceController from './components/DiceController';
 import DirectionalControl from './components/DirectionalControl';
-import DiceAnimation from './components/DiceAnimation';
-import { GameState } from './types/Station';
-import { getReachableStations } from './utils/gameLogic';
+import { useGameState } from './hooks/useGameState';
+import { useDiceMovement } from './hooks/useDiceMovement';
 import { findNearestStationInDirection } from './utils/navigationHelper';
 import stationsData from './data/stations.json';
 
 function App() {
-  const [gameState, setGameState] = useState<GameState>({
-    players: [
-      {
-        id: 'player1',
-        name: 'プレイヤー1',
-        color: '#FF6B6B',
-        currentSquareId: 'square-tokyo',
-        money: 10000,
-        properties: []
-      },
-      {
-        id: 'player2',
-        name: 'プレイヤー2',
-        color: '#4ECDC4',
-        currentSquareId: 'square-tokyo',
-        money: 10000,
-        properties: []
-      }
-    ],
-    currentPlayerId: 'player1',
-    turn: 1,
-    diceValue: null
+  const { gameState, currentPlayer, currentStationId, movePlayer, endTurn } = useGameState();
+  const [isRolling, setIsRolling] = useState(false);
+  const [tempPosition, setTempPosition] = useState<string | null>(null);
+  
+  // 移動完了時の処理
+  const handleMoveComplete = useCallback((targetStationId: string) => {
+    movePlayer(targetStationId);
+    setTempPosition(null);
+    endTurn();
+  }, [movePlayer, endTurn]);
+
+  // 現在位置（一時的な位置がある場合はそちらを使用）
+  const effectiveStationId = tempPosition || currentStationId;
+  
+  const {
+    diceValue,
+    remainingSteps,
+    isMoving,
+    reachableStations,
+    selectedStation,
+    movePath,
+    rollDice: rollDiceBase,
+    selectStation,
+    moveToStation: moveToStationBase
+  } = useDiceMovement({
+    currentStationId: effectiveStationId,
+    onMoveComplete: handleMoveComplete
   });
 
-  const [diceRolling, setDiceRolling] = useState(false);
-  const [reachableStations, setReachableStations] = useState<Set<string>>(new Set());
-  const [selectedStation, setSelectedStation] = useState<string | null>(null);
-
-  const rollDice = () => {
-    setDiceRolling(true);
+  // サイコロを振る
+  const rollDice = useCallback(() => {
+    setIsRolling(true);
     setTimeout(() => {
-      const value = Math.floor(Math.random() * 6) + 1;
-      setGameState(prev => ({ ...prev, diceValue: value }));
-      setDiceRolling(false);
-      
-      // 移動可能な駅を計算
-      const currentPlayer = gameState.players.find(p => p.id === gameState.currentPlayerId);
-      if (currentPlayer) {
-        const stationId = currentPlayer.currentSquareId.replace('square-', '');
-        const reachable = getReachableStations(stationId, value);
-        setReachableStations(reachable);
-        // 最初の移動可能駅を選択
-        if (reachable.size > 0) {
-          setSelectedStation(Array.from(reachable)[0]);
-        }
-      }
+      rollDiceBase();
+      setIsRolling(false);
     }, 1000);
-  };
+  }, [rollDiceBase]);
 
+  // 駅をクリック
   const handleStationClick = useCallback((stationId: string) => {
-    if (!gameState.diceValue || !reachableStations.has(stationId)) {
+    if (!isMoving || !reachableStations.has(stationId)) {
       return;
     }
     
-    console.log('Moving player to:', stationId); // デバッグ用
-    
-    // プレイヤーを移動
-    setGameState(prev => {
-      const newState = {
-        ...prev,
-        players: prev.players.map(player => 
-          player.id === prev.currentPlayerId
-            ? { ...player, currentSquareId: `square-${stationId}` }
-            : player
-        ),
-        diceValue: null,
-        turn: prev.turn + 1,
-        currentPlayerId: prev.currentPlayerId === 'player1' ? 'player2' : 'player1'
-      };
-      console.log('New player positions:', newState.players.map(p => ({ id: p.id, square: p.currentSquareId }))); // デバッグ用
-      return newState;
-    });
-    
-    // 移動可能駅をクリア
-    setReachableStations(new Set());
-    setSelectedStation(null);
-  }, [gameState.diceValue, reachableStations]);
+    // 一時的に位置を更新
+    setTempPosition(stationId);
+    moveToStationBase(stationId);
+  }, [isMoving, reachableStations, moveToStationBase]);
 
+  // 方向キーでの移動
   const handleDirectionMove = useCallback((direction: 'up' | 'down' | 'left' | 'right') => {
-    if (!gameState.diceValue || reachableStations.size === 0) {
+    if (!isMoving || reachableStations.size === 0) {
       return;
     }
 
-    const currentPlayer = gameState.players.find(p => p.id === gameState.currentPlayerId);
-    if (!currentPlayer) return;
-
-    const baseStationId = selectedStation || currentPlayer.currentSquareId.replace('square-', '');
+    const baseStationId = selectedStation || effectiveStationId;
     const targetStationId = findNearestStationInDirection(
       baseStationId,
       reachableStations,
@@ -103,53 +72,52 @@ function App() {
     );
 
     if (targetStationId) {
-      setSelectedStation(targetStationId);
+      selectStation(targetStationId);
       // 自動的に移動
       setTimeout(() => {
-        handleStationClick(targetStationId);
+        setTempPosition(targetStationId);
+        moveToStationBase(targetStationId);
       }, 300);
     }
-  }, [gameState.diceValue, gameState.currentPlayerId, gameState.players, reachableStations, selectedStation, handleStationClick]);
+  }, [isMoving, reachableStations, selectedStation, effectiveStationId, selectStation, moveToStationBase]);
 
-  // Keyboard event handler
+  // キーボードイベント
   useEffect(() => {
     const handleKeyPress = (event: KeyboardEvent) => {
-      if (!gameState.diceValue || reachableStations.size === 0) {
+      if (!isMoving || reachableStations.size === 0) {
         return;
       }
 
+      // Leafletのマップ操作を無効化
+      event.preventDefault();
+      event.stopPropagation();
+
       switch (event.key) {
         case 'ArrowUp':
-          event.preventDefault();
           handleDirectionMove('up');
           break;
         case 'ArrowDown':
-          event.preventDefault();
           handleDirectionMove('down');
           break;
         case 'ArrowLeft':
-          event.preventDefault();
           handleDirectionMove('left');
           break;
         case 'ArrowRight':
-          event.preventDefault();
           handleDirectionMove('right');
-          break;
-        case 'Enter':
-        case ' ':
-          event.preventDefault();
-          if (selectedStation && reachableStations.has(selectedStation)) {
-            handleStationClick(selectedStation);
-          }
           break;
       }
     };
 
-    window.addEventListener('keydown', handleKeyPress);
-    return () => window.removeEventListener('keydown', handleKeyPress);
-  }, [gameState.diceValue, reachableStations, selectedStation, handleDirectionMove]);
+    // captureフェーズでイベントをキャッチ
+    window.addEventListener('keydown', handleKeyPress, true);
+    return () => window.removeEventListener('keydown', handleKeyPress, true);
+  }, [isMoving, reachableStations, handleDirectionMove]);
 
-  const currentPlayer = gameState.players.find(p => p.id === gameState.currentPlayerId);
+  // 現在の駅名を取得
+  const getCurrentStationName = () => {
+    const station = stationsData.stations.find(s => s.id === effectiveStationId);
+    return station?.name || '不明';
+  };
 
   return (
     <div className="App">
@@ -166,59 +134,44 @@ function App() {
               {currentPlayer?.name}
             </div>
             <div>所持金: ¥{currentPlayer?.money.toLocaleString()}</div>
-            {currentPlayer && (
-              <div className="current-station">
-                現在地: {(() => {
-                  const stationId = currentPlayer.currentSquareId.replace('square-', '');
-                  const station = stationsData.stations.find(s => s.id === stationId);
-                  return station?.name || '不明';
-                })()}
-              </div>
-            )}
+            <div className="current-station">
+              現在地: {getCurrentStationName()}
+            </div>
           </div>
           
-          <div className="dice-section">
-            <DiceAnimation 
-              value={gameState.diceValue}
-              isRolling={diceRolling}
-            />
-            <button 
-              onClick={rollDice} 
-              disabled={diceRolling}
-              className="dice-button"
-            >
-              {diceRolling ? 'サイコロを振っています...' : 'サイコロを振る'}
-            </button>
-          </div>
+          <DiceController
+            diceValue={diceValue}
+            remainingSteps={remainingSteps}
+            isRolling={isRolling}
+            isMoving={isMoving}
+            onRollDice={rollDice}
+          />
           
-          {gameState.diceValue && reachableStations.size > 0 && (
+          {isMoving && reachableStations.size > 0 && (
             <>
               <DirectionalControl
                 onDirectionClick={handleDirectionMove}
-                disabled={reachableStations.size === 0}
+                disabled={false}
               />
               <div className="navigation-hint">
-                矢印キーで駅を選択すると自動的に移動します
+                矢印キーで駅を選択して移動
               </div>
-              {selectedStation && (
-                <div className="selected-station">
-                  選択中: {(() => {
-                    const station = stationsData.stations.find(s => s.id === selectedStation);
-                    return station?.name || '不明';
-                  })()}
-                </div>
-              )}
             </>
           )}
         </div>
         
         <GameMap 
-          players={gameState.players}
+          players={gameState.players.map(p => 
+            p.id === gameState.currentPlayerId && tempPosition
+              ? { ...p, currentSquareId: `square-${tempPosition}` }
+              : p
+          )}
           currentPlayerId={gameState.currentPlayerId}
           onStationClick={handleStationClick}
-          diceValue={gameState.diceValue}
+          diceValue={diceValue}
           reachableStations={reachableStations}
           selectedStation={selectedStation}
+          movePath={movePath}
         />
       </div>
     </div>

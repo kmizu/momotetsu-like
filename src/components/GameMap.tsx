@@ -15,9 +15,10 @@ interface GameMapProps {
   diceValue: number | null;
   reachableStations?: Set<string>;
   selectedStation?: string | null;
+  movePath?: string[];
 }
 
-const GameMap: React.FC<GameMapProps> = ({ players, currentPlayerId, onStationClick, diceValue, reachableStations, selectedStation }) => {
+const GameMap: React.FC<GameMapProps> = ({ players, currentPlayerId, onStationClick, diceValue, reachableStations, selectedStation, movePath }) => {
   const japanCenter: LatLngExpression = [36.5, 138.0];
   const zoomLevel = 5;
   
@@ -38,9 +39,9 @@ const GameMap: React.FC<GameMapProps> = ({ players, currentPlayerId, onStationCl
   };
 
   const getStationColor = (station: any) => {
-    if (station.isCapital) return '#FF6B6B';
-    if (station.isMajor) return '#4169E1';
-    return '#2ECC71';
+    if (station.isCapital) return '#E74C3C';  // 赤系（県庁所在地）
+    if (station.isMajor) return '#3498DB';     // 青系（主要駅）
+    return '#27AE60';                          // 緑系（通常駅）
   };
 
   return (
@@ -51,11 +52,29 @@ const GameMap: React.FC<GameMapProps> = ({ players, currentPlayerId, onStationCl
         style={{ height: '100%', width: '100%' }}
         scrollWheelZoom={true}
         className="leaflet-map"
+        keyboard={false}
+        dragging={true}
+        zoomControl={true}
       >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
+
+        {/* 移動パスの描画 */}
+        {movePath && movePath.length > 1 && (
+          <Polyline
+            positions={movePath.map((stationId) => {
+              const station = stationsData.stations.find(s => s.id === stationId);
+              return station ? [station.latitude, station.longitude] as LatLngExpression : null;
+            }).filter((pos): pos is LatLngExpression => pos !== null)}
+            color="#FF1493"
+            weight={6}
+            opacity={0.8}
+            dashArray="15, 10"
+            lineCap="round"
+          />
+        )}
 
         {/* 路線の描画 */}
         {stationsData.lines.map(line => {
@@ -66,13 +85,19 @@ const GameMap: React.FC<GameMapProps> = ({ players, currentPlayerId, onStationCl
             })
             .filter((pos): pos is LatLngExpression => pos !== null);
 
+          // 新幹線と在来線で線のスタイルを変える
+          const isShinkansen = line.name.includes('新幹線');
+          
           return (
             <Polyline
               key={line.id}
               positions={positions}
               color={line.color}
-              weight={3}
-              opacity={0.6}
+              weight={isShinkansen ? 5 : 3}
+              opacity={isShinkansen ? 0.8 : 0.6}
+              dashArray={isShinkansen ? undefined : "5, 10"}
+              lineCap="round"
+              lineJoin="round"
             />
           );
         })}
@@ -81,20 +106,36 @@ const GameMap: React.FC<GameMapProps> = ({ players, currentPlayerId, onStationCl
         {stationsData.stations.map(station => {
           const playersHere = getPlayersAtStation(station.id);
           
+          const isReachable = reachableStations?.has(station.id) || false;
+          const isSelected = selectedStation === station.id;
+          const hasPlayers = playersHere.length > 0;
+          
           return (
             <CircleMarker
               key={station.id}
               center={[station.latitude, station.longitude]}
-              radius={playersHere.length > 0 ? 10 : station.isCapital ? 8 : station.isMajor ? 6 : 5}
-              fillColor={selectedStation === station.id ? '#FFD700' : playersHere.length > 0 ? '#FF6B6B' : getStationColor(station)}
-              color={selectedStation === station.id ? '#FF0000' : playersHere.length > 0 ? '#FFD700' : reachableStations?.has(station.id) ? '#FFD700' : '#333'}
-              weight={selectedStation === station.id ? 4 : playersHere.length > 0 ? 4 : reachableStations?.has(station.id) ? 3 : 2}
+              radius={hasPlayers ? 14 : station.isCapital ? 11 : station.isMajor ? 9 : 7}
+              fillColor={isSelected ? '#FFD700' : hasPlayers ? '#FF6B6B' : getStationColor(station)}
+              color={isSelected ? '#FF0000' : hasPlayers ? '#FFD700' : isReachable ? '#FFD700' : '#FFF'}
+              weight={isSelected ? 6 : hasPlayers ? 5 : isReachable ? 4 : 2}
               opacity={1}
-              fillOpacity={selectedStation === station.id ? 1 : reachableStations?.has(station.id) ? 1 : 0.8}
+              fillOpacity={isSelected ? 1 : hasPlayers ? 0.95 : isReachable ? 0.9 : 0.8}
+              className={isReachable && !isSelected ? 'reachable-station' : ''}
               eventHandlers={{
                 click: () => {
-                  if (reachableStations?.has(station.id) || !diceValue) {
+                  if (isReachable || !diceValue) {
                     onStationClick?.(station.id);
+                  }
+                },
+                mouseover: (e) => {
+                  if (isReachable) {
+                    e.target.setRadius(e.target.getRadius() + 2);
+                  }
+                },
+                mouseout: (e) => {
+                  if (isReachable) {
+                    const baseRadius = hasPlayers ? 14 : station.isCapital ? 11 : station.isMajor ? 9 : 7;
+                    e.target.setRadius(baseRadius);
                   }
                 }
               }}
