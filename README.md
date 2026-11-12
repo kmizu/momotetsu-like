@@ -1,46 +1,76 @@
-# Getting Started with Create React App
+# にっぽん鉄道旅
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+日本の実在駅をめぐり、物件・目的地・カードで競う、ブラウザ向け鉄道経営すごろく。旧実装を全面的に作り直したバージョン。
 
-## Available Scripts
+- **全国89駅・123物件**：北海道から九州まで。名産品の店や農園、ホテルなどを購入。
+- **2〜4人対戦**：1人＋CPU、同一端末での対人、混在、CPUだけの観戦に対応。
+- **1・3・5・10年**：毎月1手、3月に決算。最後の決算後の総資産で勝敗が決まる。
+- **14種類のカード**：急行・特急・新幹線・定数移動・飛行に加え、足止め、所持金の20%を奪う、位置交換、手札破棄、臨時徴収などの妨害。お守りで妨害を1回防御。
+- **貧乏神**：目的地に到着すると到着地から最遠の社長に付く。接触でなすりつけ可能。大貧乏神への変身あり。
+- **物件経営**：都市独占で収益2倍。赤字では物件を半額で自動売却し、不足は借金。
+- **オリジナルのベクター画面**：日本の地形、列車、桜と富士山の風景、カード、サイコロまでSVG。
+- **自動保存と再開**：このブラウザに操作ごとに保存。「つづきから」で移動途中も再開。
 
-In the project directory, you can run:
+## 起動
 
-### `npm start`
+Node.js 22.14以降とnpmを使用。
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in the browser.
+```sh
+npm ci
+npm start
+```
 
-The page will reload if you make edits.\
-You will also see any lint errors in the console.
+表示されたURL（通常 http://127.0.0.1:5173 ）を開く。外部地図・API・アカウント設定は不要。ゲーム中はネットワークアクセスを必要としない。
 
-### `npm test`
+```sh
+npm run build
+npm run preview
+```
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+本番成果物は `dist/`。相対パスでビルドするため、静的ホスティングのサブディレクトリにも配置できる。開発サーバーはローカルホストのみで待ち受ける。
 
-### `npm run build`
+## あそびかた
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+1. 人数、名前、人間/CPU、年数を決めて東京を出発。全員1,000万円とカード3枚を持つ。
+2. サイコロかカードを選ぶ。出目の数だけ路線に沿って進み、ぴったりで停車する。手番内の即時折り返しは禁止、行き止まりのみ折り返せる。
+3. 目的地に一番乗りすると援助金。通過だけでは到着にならない。次の目的地が抽選され、最遠の社長に貧乏神が付く。
+4. 物件駅で購入、青駅で収入、赤駅で支出、黄駅でカード、紫駅でカード購入。夏は青駅の収入3倍、冬は赤駅の出費3倍。
+5. 全員の手番が終わると翌月へ。3月は所有物件の収益を受け取る。都市独占は収益2倍。
+6. 指定年数の最後の決算を終えると、所持金＋物件価格による成績発表。同額は同順位。
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+ゲーム内の「あそびかた」に全カード、貧乏神の処理順、金額、効果期間などの詳細を記載。カードは1手に1枚、サイコロの代わりに使用する。カード使用後も今いる駅で買い物可能。足止めは1手のみで重ね掛け不可。位置交換では駅の効果と到着判定は発生せず、貧乏神は持ち主について移動する。
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+地図をドラッグして移動し、＋・−で拡大縮小。「現在地へ」と「全国」で表示を切り替える。移動時は隣接する駅または行き先ボタンを選ぶ。停車前なら「1マス戻って選び直す」を使える。社長欄を選ぶと資産内訳、駅を選ぶと物件情報を表示。CPU操作中は一時停止と高速化が可能。
 
-### `npm run eject`
+## 検証
 
-**Note: this is a one-way operation. Once you `eject`, you can’t go back!**
+```sh
+npm test
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
 
-If you aren’t satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+既に入っているChromeを使う場合は環境変数 `PLAYWRIGHT_CHANNEL=chrome` を指定。ブラウザのスクリーンショットは既定ではリポジトリの隣の `qa-output/` に出力される。`SCREENSHOT_DIR` で出力先を変更できる。
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you’re on your own.
+ルールテストは不正な移動、出目ぴったりの到着、貧乏神の接触と選び直し、物件購入、売却、独占、3月決算、カードの消費・対象・防御、保存検証を対象にする。50通りのシードで4人のCPU対戦を1〜3年完走させ、進行不能とデータの破損を検出する。Playwrightは開始、通常移動、保存再開、妨害、購入、最終決算、CPU対戦、390pxのスマホ画面を検証する。
 
-You don’t have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn’t feel obligated to use this feature. However we understand that this tool wouldn’t be useful if you couldn’t customize it when you are ready for it.
+## 構成
 
-## Learn More
+| ファイル                   | 役割                                             |
+| -------------------------- | ------------------------------------------------ |
+| `src/game/data.ts`         | 実在駅・簡略化した路線・物件・カードのカタログ   |
+| `src/game/engine.ts`       | 乱数シードを含む純粋な状態遷移、移動・経営・決算 |
+| `src/game/ai.ts`           | 合法手によるCPUの経路・カード・購入判断          |
+| `src/game/persistence.ts`  | バージョン付き保存データの検証・読み書き         |
+| `src/components/Art.tsx`   | オリジナルのSVGイラストと共通アイコン            |
+| `src/components/Board.tsx` | 地理に沿った拡大・移動可能な全国路線図           |
+| `src/App.tsx`              | 対戦設定、操作、CPU進行、情報画面、自動保存      |
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+## 範囲と出典
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+桃太郎電鉄の基本的な遊び（目的地競争、物件、3月決算、妨害カード、貧乏神）を参考にした独自制作の非公式ゲーム。全作品の駅・カード・細かな数値を完全再現したものではない。路線はゲーム用に圧縮し、価格・収益率・イベント・カード効果も本作のルールとして定義している。オンライン対戦はなく、対人戦は同じ端末を使う。
+
+基本的な進行の参照：[KONAMI公式「あそびかた」](https://www.konami.com/games/momotetsu/teiban/play.html)。地形：[Natural Earth 1:50m](https://www.naturalearthdata.com/)（パブリックドメイン）。列車・背景・アイコン・画面の絵はすべて本作用のオリジナルSVG。設計時の生成画像は `docs/design/concept.png` に参考資料として置き、ゲームには使用していない。
+
+MIT License。
