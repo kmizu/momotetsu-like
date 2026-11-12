@@ -1,13 +1,136 @@
+:root {
+  font-family:
+    "BIZ UDPGothic", "Yu Gothic UI", "Hiragino Kaku Gothic ProN", Meiryo,
+    sans-serif;
+  color: #293f35;
+  background: #f7f5ec;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  font-size: 14px;
+  font-weight: 500;
+  --paper: #f7f5ec;
+  --surface: #fffcf2;
+  --ink: #293f35;
+  --green: #234b43;
+  --vermillion: #c4563e;
+  --line: #d7d7c4;
+  --muted: #768176;
+}
+* {
+  box-sizing: border-box;
+}
 body {
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  min-width: 320px;
 }
-
-code {
-  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
-    monospace;
+button,
+input,
+select {
+  font: inherit;
+}
+button,
+a,
+input,
+select {
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  cursor: pointer;
+  color: inherit;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.42;
+}
+button {
+  transition:
+    background-color 0.15s,
+    transform 0.15s,
+    border-color 0.15s;
+}
+button:not(:disabled):active {
+  transform: translateY(1px);
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+[role="button"]:focus-visible {
+  outline: 3px solid #d5a54e;
+  outline-offset: 4px;
+}
+a {
+  color: var(--green);
+}
+button svg {
+  flex-shrink: 0;
+}
+h1,
+h2,
+h3,
+p {
+  margin-top: 0;
+}
+a {
+  text-underline-offset: 3px;
+}
+strong,
+b {
+  font-weight: 700;
+}
+svg {
+  display: block;
+}
+input,
+select {
+  min-height: 42px;
+  border: 1px solid #ccd0be;
+  border-radius: 6px;
+  background: #fffdf6;
+  color: var(--ink);
+  padding: 8px 10px;
+}
+input {
+  width: 100%;
+  min-width: 0;
+}
+select {
+  cursor: pointer;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+.muted {
+  color: var(--muted);
+}
+.negative {
+  color: #bd4c35 !important;
+}
+.align-right {
+  text-align: right;
+}
+.full-width {
+  width: 100%;
+  margin-top: 22px;
+}
+.empty-state {
+  color: var(--muted);
+  padding: 28px 8px;
+  text-align: center;
+  line-height: 1.8;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }
