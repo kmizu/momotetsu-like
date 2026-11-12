@@ -38,7 +38,7 @@ test("setup, exact movement, save and resume", async ({ page }) => {
   await page.getByLabel("4Pの操作").selectOption("human");
   await page.getByRole("button", { name: "このメンバーで出発" }).click();
   const trainBox = await page.locator(".train-token").first().boundingBox();
-  expect(trainBox!.width).toBeLessThan(65);
+  expect(trainBox!.width).toBeLessThan(130);
   await page.screenshot({ path: `${output}/game-desktop.png`, fullPage: true });
   await page.getByRole("button", { name: "サイコロを振る" }).click();
   await expect(page.locator(".move-options")).toBeVisible();
@@ -157,4 +157,36 @@ test("mobile vector board, cards and dialogs fit the viewport", async ({
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
+});
+
+test("landscape starts enlarged and follows the train while overview remains available", async ({
+  page,
+}) => {
+  const s = createGame(config, 12);
+  await resume(page, s);
+  const map = page.locator(".japan-map");
+  expect(Number(await map.getAttribute("data-zoom"))).toBeGreaterThanOrEqual(
+    3.5,
+  );
+  expect(await page.locator(".landscape use").count()).toBeGreaterThan(100);
+  await page.getByRole("button", { name: "全国", exact: true }).click();
+  await expect(map).toHaveAttribute("data-zoom", "1.0");
+  await page.getByRole("button", { name: "列車を追う", exact: true }).click();
+  expect(Number(await map.getAttribute("data-zoom"))).toBeGreaterThanOrEqual(
+    3.5,
+  );
+  await page.getByRole("button", { name: "サイコロを振る" }).click();
+  await page.locator(".move-option").filter({ hasText: "甲府" }).click();
+  await page.locator(".move-option").filter({ hasText: "松本" }).click();
+  await expect(page.locator(".scenery-caption")).toContainText("松本周辺");
+  const box = (await map.boundingBox())!;
+  const train = (await page
+    .getByRole("button", { name: "松本の駅情報" })
+    .boundingBox())!;
+  expect(train.x + train.width / 2).toBeGreaterThan(box.x + box.width * 0.2);
+  expect(train.x + train.width / 2).toBeLessThan(box.x + box.width * 0.8);
+  await page.screenshot({
+    path: `${output}/landscape-tracking.png`,
+    fullPage: true,
+  });
 });

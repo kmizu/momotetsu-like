@@ -1,87 +1,40 @@
-import { useEffect, useRef, useState } from "react";
-import japan from "../game/japan.json";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { EDGES, KIND_NAMES, STATION, STATIONS } from "../game/data";
 import { legalMoves } from "../game/engine";
 import type { GameState, StationKind } from "../game/types";
-import { JourneyArt, TrainDrawing } from "./Art";
+import { TrainDrawing } from "./Art";
+import { Landscape, type Season } from "./Landscape";
+import { coast, positions } from "./mapGeometry";
+import {
+  boundCamera,
+  cameraAt,
+  cameraWindow,
+  DEFAULT_ZOOM,
+  trackCamera,
+  zoomCamera,
+} from "./mapCamera";
 
-export const point = (lon: number, lat: number) => ({
-  x: (lon - 128.2) * 54,
-  y: (46 - lat) * 47,
-});
-const polygons = japan.coordinates as number[][][][];
-const coast = polygons
-  .map((p) =>
-    p
-      .map(
-        (r) =>
-          r
-            .map(([lon, lat], i) => {
-              const { x, y } = point(lon, lat);
-              return `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`;
-            })
-            .join(" ") + "Z",
-      )
-      .join(" "),
-  )
-  .join(" ");
-const positions = Object.fromEntries(
-  STATIONS.map((s) => [s.id, point(s.lon, s.lat)]),
-);
 const palette: Record<StationKind, string> = {
-  property: "#faf6e8",
-  plus: "#4695bf",
-  minus: "#d8654e",
-  card: "#d4a842",
-  shop: "#8873a1",
+  property: "#fff5d0",
+  plus: "#46a7d3",
+  minus: "#e7795a",
+  card: "#f3ca54",
+  shop: "#a58cc6",
 };
-const labels: Record<string, [number, number]> = {
-  tokyo: [20, 3],
-  yokohama: [17, 25],
-  osaka: [-8, 31],
-  kyoto: [13, -19],
-  kobe: [-48, 15],
-  nagoya: [9, 29],
-  gifu: [-37, -10],
-  maibara: [-17, -20],
-  okayama: [-25, 29],
-  hiroshima: [-54, -12],
-  hakata: [-47, -9],
-  kumamoto: [-64, 2],
-  nagasaki: [-40, 22],
-  kagoshima: [-55, 27],
-  miyazaki: [17, 18],
-  takamatsu: [15, -9],
-  matsuyama: [-30, 30],
-  kochi: [10, 28],
-  tottori: [-18, -20],
-  kanazawa: [-45, -14],
-  toyama: [-10, -20],
-  nagano: [8, 22],
-  niigata: [-46, -12],
-  sendai: [18, 3],
-  akita: [-40, -12],
-  morioka: [20, 0],
-  aomori: [-47, -13],
-  hakodate: [-59, 9],
-  sapporo: [-55, 1],
-  asahikawa: [15, -8],
-  obihiro: [-16, 27],
-  kushiro: [15, 6],
-  wakkanai: [13, -6],
-  utsunomiya: [20, -10],
-  shizuoka: [4, 28],
-};
-const regions = [
-  ["北海道", 142.2, 44.4],
-  ["東北", 139.3, 39.3],
-  ["関東", 141.4, 35.3],
-  ["中部", 137.2, 37.1],
-  ["近畿", 135.3, 33],
-  ["中国", 132.4, 35.9],
-  ["四国", 133.7, 32.2],
-  ["九州", 129.1, 32],
-] as const;
+interface Nameplate {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+function intersects(a: Nameplate, b: Nameplate) {
+  return (
+    a.x < b.x + b.width + 2 &&
+    a.x + a.width + 2 > b.x &&
+    a.y < b.y + b.height + 2 &&
+    a.y + a.height + 2 > b.y
+  );
+}
 
 export function Board({
   state,
@@ -94,76 +47,171 @@ export function Board({
   onMove: (id: string) => void;
   onInspect: (id: string) => void;
 }) {
-  const [camera, setCamera] = useState({ x: 0, y: 0, zoom: 1 });
-  const [showNames, setShowNames] = useState(false);
-  const drag = useRef<{
-    x: number;
-    y: number;
-    cx: number;
-    cy: number;
-    moved: boolean;
-  } | null>(null);
-  const svg = useRef<SVGSVGElement>(null);
-  const moves = interactive ? legalMoves(state) : [];
-  const current = positions[state.players[state.current].station];
-  const phase = state.phase;
   const compact =
     typeof window.matchMedia === "function" &&
     window.matchMedia("(max-width: 700px)").matches;
-  const season = [12, 1, 2].includes(state.month)
+  const [aspect, setAspect] = useState(compact ? 0.95 : 0.62);
+  const current = positions[state.players[state.current].station];
+  const [camera, setCamera] = useState(() =>
+    cameraAt(current, compact ? 6.2 : DEFAULT_ZOOM, compact ? 0.95 : 0.62),
+  );
+  const [following, setFollowing] = useState(true),
+    [showNames, setShowNames] = useState(true);
+  const wrapper = useRef<HTMLDivElement>(null),
+    svg = useRef<SVGSVGElement>(null);
+  const drag = useRef<{ x: number; y: number; cx: number; cy: number } | null>(
+    null,
+  );
+  const lastPlayer = useRef(state.current);
+  useEffect(() => {
+    const el = wrapper.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width > 0)
+        setAspect(entry.contentRect.height / entry.contentRect.width);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    const changedPlayer = lastPlayer.current !== state.current;
+    if (following)
+      setCamera((c) =>
+        changedPlayer
+          ? cameraAt(current, c.zoom, aspect)
+          : trackCamera(c, current, aspect),
+      );
+    lastPlayer.current = state.current;
+  }, [current.x, current.y, state.current, following, aspect]);
+  const view = cameraWindow(camera, aspect),
+    nodeScale = compact
+      ? Math.min(1.2, 4.9 / camera.zoom)
+      : 1 / Math.pow(camera.zoom, 0.45);
+  const moves = interactive ? legalMoves(state) : [];
+  const season: Season = [12, 1, 2].includes(state.month)
     ? "winter"
     : [3, 4, 5].includes(state.month)
       ? "spring"
       : [6, 7, 8].includes(state.month)
         ? "summer"
         : "autumn";
-  const landColor = {
-    winter: "#e0e5cd",
-    spring: "#cbd7ab",
-    summer: "#bdcfa0",
-    autumn: "#d9cea5",
-  }[season];
-  const lastPhase = useRef(phase);
-  useEffect(() => {
-    if (phase === "move" && lastPhase.current !== "move") {
-      const z = compact ? 3.5 : 2.2;
-      setCamera({
-        x: Math.max(0, Math.min(1000 - 1000 / z, current.x - 500 / z)),
-        y: Math.max(0, Math.min(720 - 720 / z, current.y - 360 / z)),
-        zoom: z,
-      });
-    }
-    lastPhase.current = phase;
-  }, [phase, current.x, current.y, compact]);
-  const zoom = (delta: number) =>
-    setCamera((c) => {
-      const z = Math.max(1, Math.min(3.5, c.zoom + delta));
-      return {
-        x: Math.max(0, Math.min(1000 - 1000 / z, c.x + 500 / c.zoom - 500 / z)),
-        y: Math.max(0, Math.min(720 - 720 / z, c.y + 360 / c.zoom - 360 / z)),
-        zoom: z,
-      };
-    });
-  const focus = () => {
-    const z = compact ? 3.5 : 2.5;
-    setCamera({
-      x: Math.max(0, Math.min(1000 - 1000 / z, current.x - 500 / z)),
-      y: Math.max(0, Math.min(720 - 720 / z, current.y - 360 / z)),
-      zoom: z,
-    });
+  const overview = () => {
+    setFollowing(false);
+    setCamera({ x: 0, y: 0, zoom: 1 });
   };
-  function activate(id: string) {
-    if (drag.current?.moved) return;
-    if (moves.includes(id)) onMove(id);
-    else onInspect(id);
-  }
-  const nodeScale = 1 / Math.pow(camera.zoom, 0.3);
+  const focus = () => {
+    setFollowing(true);
+    setCamera(cameraAt(current, compact ? 6.2 : DEFAULT_ZOOM, aspect));
+  };
+  const zoom = (delta: number) =>
+    setCamera((c) => zoomCamera(c, delta, aspect));
+  const activate = (id: string) =>
+    moves.includes(id) ? onMove(id) : onInspect(id);
+  const names = useMemo(() => {
+    const result: Record<string, Nameplate> = {},
+      occupied: Nameplate[] = [];
+    const ids = STATIONS.filter((st) => {
+      const p = positions[st.id];
+      return (
+        p.x > camera.x - 10 &&
+        p.x < camera.x + view.width + 10 &&
+        p.y > camera.y - 10 &&
+        p.y < camera.y + view.height + 10 &&
+        (showNames ||
+          st.id === state.destination ||
+          st.id === state.players[state.current].station ||
+          moves.includes(st.id))
+      );
+    }).sort((a, b) => {
+      const score = (id: string) =>
+        (id === state.players[state.current].station ? 100 : 0) +
+        (moves.includes(id) ? 70 : 0) +
+        (id === state.destination ? 50 : 0) +
+        (STATION[id].kind === "property" ? 5 : 0);
+      return score(b.id) - score(a.id);
+    });
+    for (const st of ids) {
+      const p = positions[st.id],
+        w = (st.name.length * 8.4 + 12) * nodeScale,
+        h = 14 * nodeScale;
+      const candidates = [
+        [10, -22],
+        [10, 8],
+        [-10 - w / nodeScale, -22],
+        [-10 - w / nodeScale, 8],
+        [-w / nodeScale / 2, -36],
+        [-w / nodeScale / 2, 21],
+        [18, -8],
+        [-18 - w / nodeScale, -8],
+      ];
+      let best: Nameplate | undefined,
+        bestScore = Infinity;
+      for (const [dx, dy] of candidates) {
+        const box = {
+          x: p.x + dx * nodeScale,
+          y: p.y + dy * nodeScale,
+          width: w,
+          height: h,
+        };
+        const collisions = occupied.filter((b) => intersects(box, b)).length;
+        const stations = STATIONS.filter((other) => {
+          const q = positions[other.id];
+          return (
+            other.id !== st.id &&
+            q.x > box.x - 3 &&
+            q.x < box.x + w + 3 &&
+            q.y > box.y - 3 &&
+            q.y < box.y + h + 3
+          );
+        }).length;
+        const outside =
+          box.x < camera.x + 2 ||
+          box.x + w > camera.x + view.width - 2 ||
+          box.y < camera.y + 2 ||
+          box.y + h > camera.y + view.height - 2;
+        const score =
+          collisions * 100 +
+          stations * 12 +
+          (outside ? 60 : 0) +
+          Math.hypot(dx, dy) * 0.05;
+        if (score < bestScore) {
+          best = box;
+          bestScore = score;
+        }
+      }
+      if (
+        best &&
+        (bestScore < 100 ||
+          st.id === state.players[state.current].station ||
+          moves.includes(st.id) ||
+          st.id === state.destination)
+      ) {
+        result[st.id] = best;
+        occupied.push(best);
+      }
+    }
+    return result;
+  }, [
+    camera.x,
+    camera.y,
+    view.width,
+    view.height,
+    nodeScale,
+    showNames,
+    state.current,
+    state.players,
+    state.destination,
+    moves.join(","),
+  ]);
   return (
-    <section className="board-section" aria-label="日本全国の路線図">
+    <section
+      className="board-section landscape-board"
+      aria-label="日本全国の路線図"
+    >
       <div className="board-toolbar">
         <span>
           <span className="live-dot" />
-          全国路線図
+          {STATION[state.players[state.current].station].region}の旅
         </span>
         <div>
           <button
@@ -172,30 +220,31 @@ export function Board({
           >
             駅名 {showNames ? "ON" : "OFF"}
           </button>
-          <button onClick={focus}>現在地へ</button>
-          <button onClick={() => setCamera({ x: 0, y: 0, zoom: 1 })}>
-            全国
+          <button onClick={focus} aria-pressed={following}>
+            列車を追う
           </button>
-          <button aria-label="地図を縮小" onClick={() => zoom(-0.4)}>
+          <button onClick={overview}>全国</button>
+          <button aria-label="地図を縮小" onClick={() => zoom(-0.6)}>
             −
           </button>
-          <button aria-label="地図を拡大" onClick={() => zoom(0.4)}>
+          <button aria-label="地図を拡大" onClick={() => zoom(0.6)}>
             ＋
           </button>
         </div>
       </div>
-      <div className={`map-wrap ${phase === "move" ? "moving" : ""}`}>
+      <div ref={wrapper} className={`map-wrap immersive-map season-${season}`}>
         <svg
           ref={svg}
           className="japan-map"
           data-season={season}
-          viewBox={`${camera.x} ${camera.y} ${1000 / camera.zoom} ${720 / camera.zoom}`}
-          aria-label="駅と路線のゲーム盤"
+          data-zoom={camera.zoom.toFixed(1)}
+          viewBox={`${camera.x} ${camera.y} ${view.width} ${view.height}`}
           role="group"
+          aria-label="駅と路線のゲーム盤"
           onPointerDown={(e) => {
             if (
               e.button !== 0 ||
-              (e.target as Element).closest('[role="button"]')
+              (e.target as Element).closest('[role="button"],.station-name')
             )
               return;
             drag.current = {
@@ -203,33 +252,27 @@ export function Board({
               y: e.clientY,
               cx: camera.x,
               cy: camera.y,
-              moved: false,
             };
             e.currentTarget.setPointerCapture(e.pointerId);
           }}
           onPointerMove={(e) => {
             const d = drag.current;
             if (!d) return;
+            if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) < 4)
+              return;
+            setFollowing(false);
             const scale =
-              1000 /
-              camera.zoom /
-              (svg.current?.getBoundingClientRect().width || 1000);
-            if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 5)
-              d.moved = true;
-            setCamera((c) => ({
-              ...c,
-              x: Math.max(
-                0,
-                Math.min(
-                  1000 - 1000 / c.zoom,
-                  d.cx - (e.clientX - d.x) * scale,
-                ),
+              view.width / (svg.current?.getBoundingClientRect().width || 1000);
+            setCamera((c) =>
+              boundCamera(
+                {
+                  ...c,
+                  x: d.cx - (e.clientX - d.x) * scale,
+                  y: d.cy - (e.clientY - d.y) * scale,
+                },
+                aspect,
               ),
-              y: Math.max(
-                0,
-                Math.min(720 - 720 / c.zoom, d.cy - (e.clientY - d.y) * scale),
-              ),
-            }));
+            );
           }}
           onPointerUp={() => {
             drag.current = null;
@@ -238,126 +281,43 @@ export function Board({
             drag.current = null;
           }}
         >
-          <defs>
-            <pattern
-              id="sea-waves"
-              width="80"
-              height="62"
-              patternUnits="userSpaceOnUse"
-            >
-              <path
-                d="M7 31q10-6 20 0t20 0"
-                fill="none"
-                stroke="#9fc6cb"
-                strokeWidth=".65"
-                opacity=".65"
-              />
-            </pattern>
-            <pattern
-              id="land-texture"
-              width="26"
-              height="25"
-              patternUnits="userSpaceOnUse"
-            >
-              <circle cx="8" cy="10" r=".7" fill="#8eaa78" opacity=".25" />
-            </pattern>
-            <filter
-              id="coast-shadow"
-              x="-5%"
-              y="-5%"
-              width="110%"
-              height="110%"
-            >
-              <feDropShadow
-                dx="0"
-                dy="3"
-                stdDeviation="1"
-                floodColor="#8bb7b7"
-                floodOpacity=".3"
-              />
-            </filter>
-            <symbol id="map-tree" viewBox="0 0 16 20">
-              <path d="m8 0-6 10h3l-5 6h16l-5-6h3z" fill="#8aab7e" />
-              <path d="M8 15v5" stroke="#779374" strokeWidth="2" />
-            </symbol>
-            <symbol id="map-mountain" viewBox="0 0 30 22">
-              <path d="m0 22 15-22 15 22z" fill="#9cae87" />
-              <path d="m9 9 6-9 6 9-4-1-2 3-2-3z" fill="#f5f3e6" />
-            </symbol>
-          </defs>
-          <rect x="0" y="0" width="1000" height="720" fill="#d7e9eb" />
-          <rect x="0" y="0" width="1000" height="720" fill="url(#sea-waves)" />
-          <path
-            d={coast}
-            fill={landColor}
-            stroke="#8eaa7a"
-            strokeWidth="1.3"
-            filter="url(#coast-shadow)"
-          />
-          <path d={coast} fill="url(#land-texture)" />
-          {[
-            [142.8, 44.4],
-            [143.2, 43.6],
-            [140.5, 40.8],
-            [140.6, 39.6],
-            [140.3, 38.8],
-            [137.6, 36.2],
-            [136.7, 35.9],
-            [133.5, 35.1],
-            [133.6, 33.7],
-            [130.9, 32.7],
-          ].map(([lon, lat], i) => {
-            const p = point(lon, lat);
-            return (
-              <use
-                key={i}
-                href={i > 4 ? "#map-mountain" : "#map-tree"}
-                x={p.x}
-                y={p.y}
-                width={i > 4 ? 22 : 13}
-                height={18}
-                opacity=".65"
-              />
-            );
-          })}
-          {regions.map(([name, lon, lat]) => {
-            const p = point(lon, lat);
-            return (
-              <text key={name} x={p.x} y={p.y} className="region-label">
-                {name}
-              </text>
-            );
-          })}
-          <g
-            className="map-travel-art"
-            transform="translate(20 95) scale(.5)"
-            pointerEvents="none"
-            aria-hidden="true"
-          >
-            <JourneyArt />
-            <text x="370" y="445" textAnchor="middle" className="map-poem">
-              次の駅に、いい旅を。
-            </text>
-          </g>
-          <g className="railway-lines">
+          <Landscape season={season} />
+          <g className="railway-lines" pointerEvents="none">
             {EDGES.map(([a, b]) => (
               <g key={`${a}-${b}`}>
                 <line
                   x1={positions[a].x}
-                  y1={positions[a].y}
+                  y1={positions[a].y + 1}
                   x2={positions[b].x}
-                  y2={positions[b].y}
-                  stroke="#617466"
-                  strokeWidth="4"
+                  y2={positions[b].y + 1}
+                  stroke="#66825d"
+                  strokeWidth="5.2"
+                  opacity=".2"
                 />
                 <line
                   x1={positions[a].x}
                   y1={positions[a].y}
                   x2={positions[b].x}
                   y2={positions[b].y}
-                  stroke="#f4f1df"
-                  strokeWidth="1.8"
-                  strokeDasharray="2.5 3"
+                  stroke="#596251"
+                  strokeWidth="3.6"
+                />
+                <line
+                  x1={positions[a].x}
+                  y1={positions[a].y}
+                  x2={positions[b].x}
+                  y2={positions[b].y}
+                  stroke="#fff1cb"
+                  strokeWidth="2.1"
+                  strokeDasharray="1.8 2.3"
+                />
+                <line
+                  x1={positions[a].x}
+                  y1={positions[a].y}
+                  x2={positions[b].x}
+                  y2={positions[b].y}
+                  stroke="#596251"
+                  strokeWidth=".5"
                 />
               </g>
             ))}
@@ -368,25 +328,29 @@ export function Board({
                 .map((id) => `${positions[id].x},${positions[id].y}`)
                 .join(" ")}
               fill="none"
-              stroke="#cf5c40"
-              strokeWidth="4"
-              opacity=".85"
+              stroke="#e26c40"
+              strokeWidth="2.8"
               strokeLinejoin="round"
+              pointerEvents="none"
             />
           )}
           {STATIONS.map((st) => {
             const p = positions[st.id],
               canMove = moves.includes(st.id),
               goal = st.id === state.destination;
-            const label =
-              showNames || camera.zoom > 1.7 || st.label || goal || canMove;
-            const [dx, dy] = labels[st.id] ?? [12, -10];
             return (
               <g
                 key={st.id}
-                transform={`translate(${p.x} ${p.y})`}
+                transform={`translate(${p.x} ${p.y}) scale(${nodeScale})`}
                 role="button"
-                tabIndex={0}
+                tabIndex={
+                  p.x >= camera.x &&
+                  p.x <= camera.x + view.width &&
+                  p.y >= camera.y &&
+                  p.y <= camera.y + view.height
+                    ? 0
+                    : -1
+                }
                 aria-label={canMove ? `${st.name}へ進む` : `${st.name}の駅情報`}
                 onClick={() => activate(st.id)}
                 onKeyDown={(e) => {
@@ -400,91 +364,125 @@ export function Board({
                 <title>
                   {st.name} · {KIND_NAMES[st.kind]}
                 </title>
-                <circle r={13 * nodeScale} fill="transparent" />
-                {canMove && (
-                  <circle
-                    className="move-ring"
-                    r={11 * nodeScale}
-                    fill="#fff8d9"
-                    stroke="#ce6a3e"
-                    strokeWidth="2"
-                  />
-                )}
-                {goal && (
-                  <circle
-                    r={13 * nodeScale}
-                    fill="none"
-                    stroke="#c75439"
-                    strokeWidth="2"
-                  />
-                )}
-                <circle
-                  r={(st.kind === "property" ? 5.5 : 4.8) * nodeScale}
-                  fill={palette[st.kind]}
-                  stroke={st.kind === "property" ? "#456452" : "#fffdf3"}
-                  strokeWidth="1.4"
+                <rect
+                  x="-12"
+                  y="-12"
+                  width="24"
+                  height="24"
+                  rx="5"
+                  fill="transparent"
                 />
+                <rect
+                  x="-7"
+                  y="-5"
+                  width="14"
+                  height="12"
+                  rx="2"
+                  fill="#837f63"
+                  opacity=".5"
+                />
+                <rect
+                  x="-7"
+                  y="-7"
+                  width="14"
+                  height="12"
+                  rx="2"
+                  fill={palette[st.kind]}
+                  stroke="#fffbe8"
+                  strokeWidth="1.3"
+                />
+                <rect
+                  x="-5.2"
+                  y="-5.3"
+                  width="10.4"
+                  height="8.5"
+                  rx="1"
+                  fill="none"
+                  stroke={st.kind === "property" ? "#b4a272" : "#ffffff75"}
+                  strokeWidth=".6"
+                />
+                {st.kind === "property" && (
+                  <path d="M-3 0h6M0-3v6" stroke="#8f9a70" strokeWidth="1" />
+                )}
                 {st.kind === "shop" && (
                   <path
-                    d={`M${-2.8 * nodeScale} 0h${5.6 * nodeScale}`}
-                    stroke="#fff"
-                    strokeWidth="1.3"
+                    d="M-3-2h6v4h-6z"
+                    stroke="#fff9e7"
+                    fill="none"
+                    strokeWidth="1"
                   />
                 )}
-                {label && (
-                  <g
-                    transform={`scale(${nodeScale})`}
-                    className={`station-label ${goal ? "goal-label" : ""}`}
-                  >
-                    <text
-                      x={dx}
-                      y={dy}
-                      style={{
-                        fontSize:
-                          compact && camera.zoom > 1.7
-                            ? 13
-                            : camera.zoom > 1.7
-                              ? 9
-                              : 11.5,
-                      }}
-                    >
-                      {st.name}
-                    </text>
-                  </g>
+                {canMove && (
+                  <rect
+                    className="move-ring"
+                    x="-10"
+                    y="-10"
+                    width="20"
+                    height="19"
+                    rx="4"
+                    fill="none"
+                    stroke="#d36033"
+                    strokeWidth="2"
+                  />
                 )}
                 {goal && (
-                  <g
-                    transform={`translate(${3 * nodeScale},${-33 * nodeScale}) scale(${nodeScale})`}
-                  >
-                    <path d="M0 0v31" stroke="#844f37" strokeWidth="2" />
-                    <path
-                      d="M0 0q10-6 20 0v13q-10-6-20 0z"
-                      fill="#cf5b3e"
-                      stroke="#fff7e4"
-                      strokeWidth="1.5"
-                    />
-                  </g>
+                  <rect
+                    x="-10"
+                    y="-10"
+                    width="20"
+                    height="19"
+                    rx="4"
+                    fill="none"
+                    stroke="#d36033"
+                    strokeWidth="2"
+                  />
                 )}
               </g>
             );
           })}
           {state.players.map((p, i) => {
-            const pos = positions[p.station];
-            const same = state.players
-              .slice(0, i)
-              .filter((o) => o.station === p.station).length;
+            const pos = positions[p.station],
+              same = state.players
+                .slice(0, i)
+                .filter((o) => o.station === p.station).length;
             return (
               <g
                 className="train-token"
                 key={i}
-                transform={`translate(${pos.x - 16 + same * 12} ${pos.y - 26 - same * 8}) scale(${nodeScale})`}
+                transform={`translate(${pos.x + (-18 + same * 10) * nodeScale} ${pos.y + (-28 - same * 9) * nodeScale}) scale(${nodeScale})`}
                 pointerEvents="none"
               >
-                <g transform="scale(.42)">
+                <ellipse cx="18" cy="24" rx="20" ry="4" fill="#315a3930" />
+                <g transform="scale(.45)">
                   <TrainDrawing color={p.color} />
                 </g>
+                <g className="token-steam" fill="#fff8e9" opacity=".85">
+                  <ellipse cx="28" cy="0" rx="4" ry="2" />
+                  <ellipse cx="23" cy="-4" rx="5" ry="3" />
+                  <ellipse cx="16" cy="-7" rx="6" ry="3.5" />
+                </g>
+                <rect
+                  x="11"
+                  y="27"
+                  width="15"
+                  height="9"
+                  rx="3"
+                  fill={p.color}
+                  stroke="#fff9dc"
+                  strokeWidth=".8"
+                />
+                <text
+                  x="18.5"
+                  y="33.7"
+                  textAnchor="middle"
+                  fill="#fff8e0"
+                  fontSize="6.5"
+                  fontWeight="800"
+                >
+                  {i + 1}P
+                </text>
                 {state.poverty?.player === i && (
-                  <g transform="translate(31 -3)">
+                  <g transform="translate(39 -2)">
                     <circle
                       r="7"
                       fill={state.poverty.king ? "#643a5d" : "#8d7695"}
@@ -498,23 +496,122 @@ export function Board({
                     />
                   </g>
                 )}
-                <text x="18" y="34" className="token-number">
-                  {i + 1}P
-                </text>
               </g>
             );
           })}
-          <g transform="translate(930 45)" fill="#54766b">
-            <path d="m0 0-7 22 7-4 7 4z" />
-            <text x="0" y="-8" textAnchor="middle" fontSize="11">
-              N
-            </text>
+          <g className="station-nameplates">
+            {Object.entries(names).map(([id, b]) => {
+              const p = positions[id],
+                goal = id === state.destination,
+                canMove = moves.includes(id);
+              return (
+                <g
+                  key={id}
+                  className={`station-name ${goal ? "is-goal" : ""} ${canMove ? "is-reachable" : ""}`}
+                  onClick={() => activate(id)}
+                  aria-hidden="true"
+                >
+                  <path
+                    d={`M${p.x} ${p.y}L${b.x + b.width / 2} ${b.y + b.height / 2}`}
+                    stroke="#658467"
+                    strokeWidth=".5"
+                  />
+                  <rect
+                    x={b.x}
+                    y={b.y + nodeScale}
+                    width={b.width}
+                    height={b.height}
+                    rx={2.5 * nodeScale}
+                    fill="#55734a"
+                    opacity=".22"
+                  />
+                  <rect
+                    x={b.x}
+                    y={b.y}
+                    width={b.width}
+                    height={b.height}
+                    rx={2.5 * nodeScale}
+                    fill={goal ? "#fff0c9" : "#fffbed"}
+                    stroke={goal || canMove ? "#d76e42" : "#99ac7d"}
+                    strokeWidth={0.8 * nodeScale}
+                  />
+                  <text
+                    x={b.x + b.width / 2}
+                    y={b.y + b.height * 0.73}
+                    textAnchor="middle"
+                    fontSize={8.4 * nodeScale}
+                    fontWeight="800"
+                    fill={goal || canMove ? "#b95532" : "#354c37"}
+                  >
+                    {STATION[id].name}
+                  </text>
+                </g>
+              );
+            })}
+          </g>
+          <g
+            transform={`translate(${current.x + 12 * nodeScale} ${current.y - 30 * nodeScale}) scale(${nodeScale})`}
+            pointerEvents="none"
+          >
+            <path d="M0 2v23" stroke="#805e3f" strokeWidth="1.3" />
+            <path
+              d="M0 2h14l-4 5 4 5H0z"
+              fill={state.players[state.current].color}
+              stroke="#fff8de"
+              strokeWidth=".8"
+            />
           </g>
         </svg>
+        <button
+          className="national-inset"
+          onClick={overview}
+          aria-label="全国を見渡す"
+        >
+          <span>全国の旅</span>
+          <svg viewBox="50 10 900 700" aria-hidden="true">
+            <path d={coast} fill="#c7d9a0" stroke="#8ba875" strokeWidth="3" />
+            {EDGES.map(([a, b]) => (
+              <line
+                key={`${a}-${b}`}
+                x1={positions[a].x}
+                y1={positions[a].y}
+                x2={positions[b].x}
+                y2={positions[b].y}
+                stroke="#90a083"
+                strokeWidth="2"
+              />
+            ))}
+            <rect
+              x={camera.x}
+              y={camera.y}
+              width={view.width}
+              height={view.height}
+              rx="10"
+              fill="#fff7c14a"
+              stroke="#cc6343"
+              strokeWidth="8"
+            />
+            <circle
+              cx={current.x}
+              cy={current.y}
+              r="12"
+              fill="#cd6343"
+              stroke="#fff"
+              strokeWidth="5"
+            />
+          </svg>
+        </button>
+        <div className="scenery-caption">
+          <span className="scenery-season">
+            {{ spring: "春", summer: "夏", autumn: "秋", winter: "冬" }[season]}
+          </span>
+          <span>{STATION[state.players[state.current].station].name}周辺</span>
+          <small>{following ? "列車に追従中" : "自由に見渡せるよ"}</small>
+        </div>
         <div className="map-hint">
-          {phase === "move"
-            ? `あと${state.remaining}マス · 光る駅か右の行き先を選択`
-            : "ドラッグで地図を移動 · 駅を選ぶと詳細"}
+          {state.phase === "move"
+            ? `あと${state.remaining}マス · 光る駅か行き先を選択`
+            : "ドラッグで風景を見渡す · 列車を追うで現在地へ"}
         </div>
       </div>
       <div className="map-legend">

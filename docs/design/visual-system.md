@@ -27,3 +27,9 @@ Tokens: paper #f7f5ec, ink #293f35, forest #234b43, vermilion #c4563e, sea #d7e9
 | Copy        | Game labels and example state                     | Live state replaces examples; additions are game controls and rules required by the request                                 |
 
 The generated concept and latest desktop/mobile renders were inspected directly with the image viewer. Verification assesses the vector adaptation above, rather than claiming pixel identity to a raster concept that the user's later direction superseded.
+
+## User-directed close-up landscape revision
+
+The user's later request supersedes the national overview as the default. See `landscape-revision.md`. The actual islands now carry the SVG scenery, rather than relying on the separate corner poster. Default magnification is 3.8× desktop and 6.2× mobile; the train is followed and a national inset gives orientation.
+
+Comparison points checked against that direction: closer framing; terrain integrated with the coastline; towns and fields adjoining routes; distinct Fuji/Tokyo/Kansai/Hokkaido landmarks; seasonal trees; readable station plaques; square colored station platforms; enlarged train tokens; continued legal move interactions; and mobile label sizes. The engine remains unchanged. A reviewer-discovered wide-screen overview crop was fixed with a red/green camera test and confirmed in the browser.

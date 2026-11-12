@@ -11,3 +11,14 @@
 - `npm audit --audit-level=moderate`: 0 vulnerabilities after upgrading/fixing development dependencies.
 - Untested environments: Firefox, Safari, actual touch hardware, multiple devices. Multiplayer is same-device hotseat; no network multiplayer. Numeric balance and the compressed network are original rules, documented in the game.
 - All production artwork is vector/SVG per the user's follow-up. `concept.png` is design documentation only and is not included in the production bundle.
+
+## Landscape revision verification
+
+The user's correction requested a much closer view with scenery on Japan itself. The board now opens at 3.8× on desktop and 6.2× on mobile. It follows the active train, supports free panning, and offers a national overview inset. The islands contain reusable SVG woods, fields, towns, hills, mountain chains, regional landmarks and coastal scenery. This supersedes the initial overview-and-corner-illustration treatment.
+
+- `npm test`: 23 tests passed, including four camera geometry tests and the prior engine/UI suite.
+- `npm run build`: TypeScript and production build passed (JavaScript approximately 302 kB / 101 kB gzip).
+- Playwright Chrome: seven scenarios passed, including default enlargement, overview/follow controls and real movement from Kofu to Matsumoto with the train kept in view. CPU full match still completes.
+- Screenshots inspected at 1536×1024 and 390×844: Kanto, Kansai and Hokkaido scenes, plus mobile nameplates and map controls. No app page errors or horizontal mobile overflow observed. Browser skill remained unavailable; used the installed Playwright workflow.
+- Read-only review found one material issue: a wide-screen overview cropped southern Japan. A new test was observed failing with height 500 instead of 720, then passing after the full-world overview fix. Browser verification confirmed Kagoshima is inside the view.
+- Scenery is generated deterministically once and memoized by season. No game rules, saved-state version, network services or runtime dependencies changed.

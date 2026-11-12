@@ -2226,3 +2226,213 @@
     font-size: 9px;
   }
 }
+/* Close-up toy railway landscape. All scenery is vector and belongs to the islands. */
+.immersive-map {
+  height: clamp(480px, calc(100dvh - 330px), 820px);
+  max-height: none;
+  aspect-ratio: auto;
+  background: #8dccda;
+  --land-light: #d5e8a1;
+  --land-dark: #a7cb72;
+  --forest: #4d9163;
+  --leaf: #a7c96e;
+  --snow: transparent;
+  isolation: isolate;
+}
+.immersive-map.season-spring {
+  --leaf: #e6b6a7;
+  --land-light: #d6e8a6;
+  --land-dark: #a9cd79;
+}
+.immersive-map.season-summer {
+  --leaf: #75ae61;
+  --land-light: #cde78f;
+  --land-dark: #97c76b;
+  --forest: #3c8f62;
+}
+.immersive-map.season-autumn {
+  --leaf: #d5a058;
+  --land-light: #e0dda1;
+  --land-dark: #bac480;
+  --forest: #709255;
+}
+.immersive-map.season-winter {
+  --leaf: #d8e1c4;
+  --land-light: #ebecd2;
+  --land-dark: #ccd6ad;
+  --forest: #789d82;
+  --snow: #fffae9;
+}
+.landscape-board {
+  border-color: #adbfa0;
+  box-shadow: 0 4px 16px #3d5c3710;
+}
+.landscape-board .board-toolbar {
+  background: #fdf9e9;
+  height: 45px;
+}
+.immersive-map .japan-map {
+  width: 100%;
+  height: 100%;
+}
+.landscape-board .station-node:focus-visible > rect:first-of-type {
+  fill: #ffe0a855;
+  stroke: #d07838;
+  stroke-width: 2;
+}
+.landscape-board .station-node:hover > rect:first-of-type {
+  fill: #fff8d463;
+}
+.station-name {
+  cursor: pointer;
+}
+.station-name text {
+  font-family: "BIZ UDPGothic", "Yu Gothic UI", Meiryo, sans-serif;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+.station-name:hover > rect:nth-of-type(2) {
+  fill: #ffedbf;
+}
+.station-name.is-reachable > rect:nth-of-type(2) {
+  fill: #fff2c7;
+}
+.national-inset {
+  position: absolute;
+  left: 14px;
+  bottom: 15px;
+  width: 152px;
+  padding: 0;
+  background: #d6edf0e8;
+  border: 2px solid #fff9e6;
+  border-radius: 10px;
+  box-shadow: 0 3px 10px #426b632b;
+  overflow: hidden;
+}
+.national-inset > span {
+  display: block;
+  text-align: left;
+  padding: 7px 9px 0;
+  font-family: "Yu Mincho", serif;
+  letter-spacing: 0.1em;
+  font-size: 10px;
+  color: #547967;
+}
+.national-inset svg {
+  width: 100%;
+  height: 105px;
+  padding: 0 7px 6px;
+}
+.national-inset:hover {
+  background: #e7f4e8;
+}
+.scenery-caption {
+  position: absolute;
+  top: 17px;
+  left: 18px;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  background: #fff9e7ed;
+  border: 1px solid #aebe91;
+  border-radius: 7px;
+  padding: 9px 13px;
+  box-shadow: 0 2px 5px #567e4020;
+  pointer-events: none;
+  font-size: 14px;
+  font-weight: 700;
+  color: #476849;
+}
+.scenery-caption small {
+  font-size: 9px;
+  color: #8d9c75;
+  font-weight: 400;
+  border-left: 1px solid #c6d0ab;
+  padding-left: 9px;
+}
+.scenery-season {
+  font-family: "Yu Mincho", serif;
+  background: #e7edcb;
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: #78905f;
+}
+.immersive-map .map-hint {
+  bottom: 15px;
+  font-size: 10px;
+  border-color: #b3c797;
+  background: #fff9e8ed;
+  padding: 7px 12px;
+  left: auto;
+  right: 14px;
+  transform: none;
+  max-width: calc(100% - 190px);
+  white-space: normal;
+  text-align: center;
+}
+.token-steam {
+  animation: steam-drift 2.3s ease-in-out infinite;
+  transform-origin: 28px 0;
+}
+@keyframes steam-drift {
+  50% {
+    opacity: 0.5;
+    transform: translate(-2px, -2px);
+  }
+}
+@media (max-width: 700px) {
+  .immersive-map {
+    height: 480px;
+    min-height: 480px;
+    aspect-ratio: auto;
+  }
+  .landscape-board .board-toolbar {
+    height: 42px;
+  }
+  .landscape-board .board-toolbar > span {
+    font-size: 10px;
+  }
+  .landscape-board .board-toolbar button {
+    font-size: 9px;
+    padding: 5px;
+  }
+  .scenery-caption {
+    top: 11px;
+    left: 11px;
+    font-size: 12px;
+    padding: 7px 9px;
+    gap: 7px;
+  }
+  .scenery-caption small {
+    display: none;
+  }
+  .scenery-season {
+    font-size: 10px;
+  }
+  .national-inset {
+    width: 88px;
+    left: 9px;
+    bottom: 10px;
+    border-width: 1px;
+    border-radius: 7px;
+  }
+  .national-inset > span {
+    font-size: 8px;
+    padding: 5px 6px 0;
+  }
+  .national-inset svg {
+    height: 67px;
+    padding: 0 3px 4px;
+  }
+  .immersive-map .map-hint {
+    right: 9px;
+    bottom: 10px;
+    max-width: calc(100% - 112px);
+    font-size: 8px;
+    padding: 6px 8px;
+  }
+  .landscape-board .map-legend {
+    font-size: 8px;
+  }
+}
