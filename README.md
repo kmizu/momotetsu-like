@@ -1,46 +1,52 @@
-# Getting Started with Create React App
+# れっしゃ大乱闘 〜友情だっせん号〜
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+2〜4人で日本の63駅をめぐり、決算後の総資産を競う鉄道すごろくRPG。ひとりならCPUを相手に、複数人なら1台を交代で使って遊べる。全員をCPUにして観戦もできる。
 
-## Available Scripts
+## 遊ぶ
 
-In the project directory, you can run:
+[GitHub Pagesで遊ぶ](https://kmizu.github.io/momotetsu-like/)。スマホでホーム画面に追加する場合は、このURLを開く。初回はオンラインで読み込みを終えてから遊ぼう。
 
-### `npm start`
+### 手元で起動する
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in the browser.
+Node.js と npm で `npm ci` を実行してから、次の順で起動する。
 
-The page will reload if you make edits.\
-You will also see any lint errors in the console.
+```sh
+npm run build
+npm run preview
+```
 
-### `npm test`
+[本番版を開く](http://127.0.0.1:4173/)。「はじめから」で名前、ひと・CPU・なし、職業、1・3・5・10年を選ぶ。短い対戦なら1年がおすすめ。初回のタップかキー入力で音が有効になる。右上の歯車からBGMの音量、進行速度、アニメーションを変えられる。音楽室では全8曲を試聴できる。
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+- サイコロを振った後は「行き先を選ぶ」で出目ぴったりの駅を確認できる。駅を選び、通過する駅を確認してから自動で進む。光った駅や画面下の駅名を押せば1マスずつ進める。直前の駅への引き返しは行き止まりだけ。
+- 赤い旗が目的地。先着すると賞金と経験値を獲得し、いちばん遠い相手にやくびょんが憑く。相手の駅を通ってなすりつけよう。全国マップの赤線は現在地からの最短経路の一例。出目と進入方向を考慮した経路は「行き先を選ぶ」で確認できる。
+- 青は収入、赤は支払い、黄色はカード、緑の店は全回復と買い物。物件は購入価格が資産に残る。3件独占で収益が2倍、訪問者から通行料ももらえる。ドラゴンに占拠された駅の収益は奪還まで止まる。赤字になると安い物件から半値で自動売却。
+- 4月から翌年3月が1年。3月の最後に決算し、現金と物件価格の合計で順位が決まる。同額なら同順位。
+- 手札は初期3枚、上限6枚。翌月以降、自分の手番の初めにカード1枚とHP2を補充する。旅では出発前に1枚、戦闘では各ラウンドに1枚を技に重ねられる。カードの説明で両方の効果を見比べられる。妨害を受けたら手札2枚か「星の結界」1枚で防げる。
+- 隣の列車に挑むには同じ駅に止まる。離れた相手には「果たし状」。勝者は現金、物件、手札、あだ名から戦利品を選ぶ。負けると次の手番は休み。空きがあれば結界を受け取る。魔物を倒すと賞金、経験値、手札に空きがあればカードを獲得。
+- 対人戦では互いに手を伏せて選ぶ。両者が攻めるときは速い方から行動。防御で通常攻撃を受けたときは、生き残れば反撃できる。攻撃はカウンターに、防御は攻撃に、必殺は防御に、カウンターは必殺に強い。必殺の消費気力は2。防御で2、攻撃・カウンターで1回復。10ラウンド後は残りHPの比率で判定し、同率なら防衛側の勝ち。
+- 技を決めると攻撃の順に演出が流れる。演出は「スキップ」で飛ばせる。設定の早送りでは3倍速、アニメーションがオフのときや端末の「視差効果を減らす」が有効なときは結果をすぐ表示する。途中で中断しても手札やHPは二重に消費されない。
+- 魔物の「予兆」は次の手。気力が満タンなら攻撃力が3上がり、ボスは5上がる。とりもちトラップなどで気力を削れば暴走を止められる。ラウンド終了時に気力が0なら次の手は防御。
 
-### `npm run build`
+|職業|得意なこと|
+|---|---|
+|機関士|開幕から必殺が使える。攻撃で気力を2ためる|
+|魔法使い|戦闘中のカードで攻撃＋3。気力1で必殺を使える|
+|商人|物件収益が25%増える。防御のたびにHPを4回復|
+|忍者|速さが高い。通常攻撃で相手の防御を3下げる|
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+## スマホとオフライン
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+`build/` の中身をディレクトリ構造のままHTTPS対応の静的サイトに置く。サブディレクトリ配信なら末尾をスラッシュにする。Androidでは対応ブラウザからインストール、iPhoneではSafariの共有メニューからホーム画面に追加する。追加後に通信できる状態で一度開き、ゲームと音楽のダウンロードを終えてからオフラインで使う。
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+自動保存先は同じブラウザ・オリジンの localStorage 1枠。通信先やブラウザが変わると記録は引き継がれない。記録のある状態から新しく出発すると上書き確認が出る。端末のサイトデータを消すと記録も消える。通信対戦やクラウド同期はない。
 
-### `npm run eject`
+開発用の `npm start` はポート3000で起動する。ネットワーク接続が許可されていれば、表示されるLANアドレスから同じネットワークのスマホで試せる。通常のLAN内HTTPではサービスワーカーは使えない。PWAの確認には本番ビルドをHTTPSまたはループバックで開く。
 
-**Note: this is a one-way operation. Once you `eject`, you can’t go back!**
+## 開発
 
-If you aren’t satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
-
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you’re on your own.
-
-You don’t have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn’t feel obligated to use this feature. However we understand that this tool wouldn’t be useful if you couldn’t customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
+- `main` へのpushで [GitHub Actions](https://github.com/kmizu/momotetsu-like/actions/workflows/pages.yml) がテストとビルドを実行し、成功したら `build/` の中身をPagesに公開する。
+- `npm test -- --watch=false --runInBand` でルールと画面のテストを実行する。
+- `src/game/` に乱数シード付きのルール、職業、カード、戦闘、CPU、経路探索を置いた。CPUと人間は同じ操作を使う。地図の座標と経路は `board.ts` が共通の情報源。
+- `src/components/` はReactとSVGによる画面。イラストは `public/art/` にWebPで収録。書体は M PLUS Rounded 1c Black（SIL OFL、同梱の `OFL.txt` を参照）。
+- `scripts/score.py` が8曲の楽譜と音源合成処理。作り直す場合だけ Python、NumPy、SciPy、SoundFile、ffmpeg が必要。通常は `public/music/` の音源を使う。Web Audioで再生し、効果音も合成する。
+- ビルド後に `scripts/pwa.cjs` が配信ファイルのハッシュ付きで `build/sw.js` を作る。更新は古いタブが閉じたあと反映される。依存データを外部CDNから取得する必要はない。

@@ -1,4 +1,4 @@
-import { Fighter, Monster, Move, Region, SpriteName } from './types';
+import { Fighter, Monster, Move, Region, SpriteName, Strike } from './types';
 import { REGION_TIER } from './board';
 
 export const MOVE_NAME: Record<Move, string> = {
@@ -23,18 +23,20 @@ const MATRIX: Record<Move, Record<Move, [toB: number, toA: number, selfA: number
   counter: { attack: [0, 1.5, 0, 0], defend: [0, 0, 0, 0], special: [0, 0, 0, 2.5], counter: [0, 0, 0, 0] },
 };
 
-export interface RoundResult { a: Fighter; b: Fighter; log: string[] }
+export interface RoundResult { a: Fighter; b: Fighter; log: string[]; strikes: Strike[] }
 
 export const resolveRound = (a0: Fighter, b0: Fighter, ma: Move, mb: Move, rand: Rand): RoundResult => {
   const a = { ...a0 }, b = { ...b0 };
   const log: string[] = [`${a.name}の${MOVE_NAME[ma]}！ ${b.name}の${MOVE_NAME[mb]}！`];
   const [toB, toA, selfA, selfB] = MATRIX[ma][mb];
 
+  const strikes: Strike[] = [];
   const hit = (from: Fighter, to: Fighter, mult: number, reflected: boolean) => {
     if (mult <= 0 || from.hp <= 0) return;
     const target = reflected ? from : to;
-    const d = reflected ? damage(from, from, mult, rand) : damage(from, to, mult, rand);
-    target.hp = Math.max(0, target.hp - d);
+    const d = Math.min(target.hp, damage(from, target, mult, rand));
+    target.hp -= d;
+    strikes.push({ from: from === a ? 0 : 1, reflected, damage: d });
     log.push(reflected ? `${from.name}のひっさつが跳ね返った！ ${d}のダメージ` : `${to.name}に${d}のダメージ`);
   };
 
@@ -43,10 +45,11 @@ export const resolveRound = (a0: Fighter, b0: Fighter, ma: Move, mb: Move, rand:
     () => { hit(a, b, toB, false); hit(a, b, selfA, true); },
     () => { hit(b, a, toA, false); hit(b, a, selfB, true); },
   ];
-  if (!aFirst) order.reverse();
+  // A successful block earns a riposte only if the defender survives the incoming hit.
+  if (ma === 'defend' || (mb !== 'defend' && !aFirst)) order.reverse();
   order.forEach(f => { if (a.hp > 0 && b.hp > 0) f(); });
   if (log.length === 1) log.push('にらみ合いが続く…');
-  return { a, b, log };
+  return { a, b, log, strikes };
 };
 
 // ---- 魔物 ----

@@ -1,0 +1,268 @@
+.arena.clash {
+  grid-template-rows: auto 1fr auto;
+  background-position: center;
+}
+.clash:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#05183799, transparent 38%, transparent 75%, #051837aa);
+  z-index: -1;
+}
+.clash:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse at 50% 60%, #36139355, #070a3ce6);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.clash.power:after {
+  opacity: 1;
+}
+.rivals,
+.commentary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  z-index: 1;
+}
+.rivals {
+  align-items: flex-start;
+  margin: 0 auto;
+  width: min(84%, 1120px);
+  gap: 8px;
+}
+.duel-vitals,
+.commentary {
+  color: white;
+  background: linear-gradient(#163d81f7, #071e48fa);
+  border: var(--border) solid white;
+  box-shadow:
+    0 0 0 2px var(--ink),
+    0 5px 0 #051434aa,
+    inset 0 0 0 2px #5689ee;
+  border-radius: 18px;
+  text-shadow: 0 2px 1px #03132f;
+}
+.duel-vitals {
+  position: relative;
+  padding: 0.5em 1em;
+  width: min(49%, 30vw, 365px);
+  font-size: clamp(14px, 1.6vw, 25px);
+}
+.duel-vitals.priority {
+  border-color: #ffdf5a;
+  box-shadow:
+    0 0 0 2px var(--ink),
+    0 5px 0 #051434aa,
+    inset 0 0 0 2px #ef9c18;
+}
+.duel-vitals strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.duel-vitals small {
+  white-space: nowrap;
+  font-size: 0.72em;
+}
+.duel-vitals .bar {
+  height: 0.76em;
+  margin: 0.14em auto 0.38em;
+}
+.move-label {
+  display: inline-block;
+  padding: 1px 0.85em;
+  border-radius: 1em;
+  background: #061636;
+  color: #ffd95d;
+  font-size: 0.8em;
+}
+.boost-label {
+  display: inline-block;
+  margin-left: 5px;
+}
+.stage-space {
+  position: relative;
+  container-type: size;
+}
+.ring {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: min(100cqw, 178cqh, 1360px);
+  height: 100%;
+  container-type: inline-size;
+}
+.ring .body-pose,
+.ring .ground-shadow,
+.ring .combat-fx,
+.ring .loss-number {
+  position: absolute;
+  bottom: 12%;
+  left: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+.body-pose > div {
+  width: 100%;
+  height: 100%;
+}
+.ground-shadow {
+  background: #152536;
+  border-radius: 50%;
+  filter: blur(3px);
+}
+.combat-fx {
+  background-size: 300% 300%;
+  background-repeat: no-repeat;
+  z-index: 3;
+}
+.ring .loss-number {
+  font-size: 8cqw;
+  color: #fff355;
+  line-height: 1;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 1.25cqw #992013;
+  text-shadow:
+    0 0.8cqw #4d160c,
+    0 1cqw 1cqw #110413aa;
+  z-index: 4;
+}
+.commentary {
+  width: min(100%, 1024px);
+  margin: auto;
+  padding: 0.62em 1.28em;
+  min-height: 4.8em;
+  font-size: clamp(16px, 1.7vw, 26px);
+}
+.commentary strong {
+  font-size: 1.28em;
+  color: #ffdf40;
+}
+.technique {
+  position: absolute;
+  top: calc(var(--top) + 1vh);
+  left: 50%;
+  transform: translateX(-50%) rotate(-4deg);
+  z-index: 1;
+  text-align: center;
+  color: #fff;
+  line-height: 1.22;
+  text-shadow: 0 2px 0 #091943;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.19em #091943;
+}
+.technique b {
+  color: #fff456;
+  font-size: clamp(17px, 2.35vw, 40px);
+  letter-spacing: 0.035em;
+}
+@media (orientation: landscape) and (max-width: 1090px) {
+  .technique {
+    top: calc(var(--top) + 1px);
+    max-width: 18vw;
+  }
+  .technique b {
+    font-size: clamp(14px, 2vw, 22px);
+  }
+  .clash .duel-vitals {
+    width: 37%;
+  }
+}
+@media (orientation: portrait) {
+  .technique {
+    top: calc(var(--top) + 20vh + 74px);
+    width: 100%;
+  }
+  .technique b {
+    font-size: clamp(26px, 7.8vw, 48px);
+  }
+}
+@media (orientation: portrait) and (max-height: 660px) {
+  .technique {
+    top: calc(var(--top) + 166px);
+  }
+  .technique b {
+    font-size: 21px;
+  }
+}
+.commentary button {
+  color: var(--ink);
+  font-size: 0.78em;
+  flex-shrink: 0;
+}
+@media (orientation: portrait) {
+  .clash .rivals {
+    width: 100%;
+    margin-top: 48px;
+  }
+  .duel-vitals {
+    padding: 6px 9px;
+    font-size: 14px;
+    width: 49%;
+    min-height: 112px;
+  }
+  .duel-vitals .bar {
+    height: 10px;
+  }
+  .boost-label {
+    display: block;
+    margin: 2px 0 0;
+  }
+  .commentary {
+    font-size: 14px;
+    min-height: 6.4em;
+    padding: 8px 12px;
+  }
+  .commentary strong {
+    font-size: 1.16em;
+  }
+  .commentary button {
+    font-size: 12px;
+    padding: 4px 10px;
+  }
+  .ring .body-pose,
+  .ring .ground-shadow,
+  .ring .combat-fx,
+  .ring .loss-number {
+    bottom: 23%;
+  }
+  .ring .loss-number {
+    font-size: 11cqw;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .clash .rivals {
+    width: 80%;
+    margin-top: 0;
+  }
+  .duel-vitals {
+    font-size: 12px;
+    padding: 5px 10px;
+    min-height: 0;
+  }
+  .duel-vitals .bar {
+    height: 9px;
+  }
+  .boost-label {
+    display: inline-block;
+    margin-left: 4px;
+  }
+  .commentary {
+    font-size: 13px;
+    padding: 5px 14px;
+    min-height: 4.6em;
+  }
+  .commentary button {
+    min-height: 36px;
+  }
+  .ring .body-pose,
+  .ring .ground-shadow,
+  .ring .combat-fx,
+  .ring .loss-number {
+    bottom: 9%;
+  }
+}

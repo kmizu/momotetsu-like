@@ -1,36 +1,54 @@
 import {
-  Action, Battle, CardId, Fighter, GameOptions, GameState, Monster, Move, Player, Popup,
-  SettlementRow, SpoilsChoice,
+  Action,
+  Battle,
+  CardId,
+  Fighter,
+  GameOptions,
+  GameState,
+  Monster,
+  Move,
+  Player,
+  Popup,
+  SettlementRow,
+  SpoilsChoice,
 } from './types';
 import { PROPERTY_INDEX, START_STATION, STATIONS, distance, neighbors, stationById } from './board';
 import { CARDS, HAND_MAX, SHOP_ITEMS, ShopItem, pickCard } from './cards';
 import { bossMonster, expToNext, monsterMove, resolveRound, wildMonster } from './battle';
+import { JOBS, jobs, canSpecial, prepare } from './tactics';
 import { rngNext } from './rng';
 
 export const PLAYER_COLORS = ['#e8413c', '#2f7de1', '#f2b01e', '#2fae5a'];
 const NICKNAMES = ['へっぽこ', '万年補欠', 'からっけつ', 'ねぼすけ', 'おさがり', 'うっかり', 'すっとこ'];
-const MAX_ROUNDS = 15;
+export const MAX_ROUNDS = 10;
 
 // ---- 参照用の関数（state を変えない） ----
 export const currentPlayer = (s: GameState): Player => s.players[s.turn];
 export const yearOf = (s: GameState) => Math.floor(s.month / 12) + 1;
 export const monthOf = (s: GameState) => ((s.month + 3) % 12) + 1;
+export const season = (s: GameState) => ['冬', '春', '夏', '秋'][Math.floor((monthOf(s) % 12) / 3)];
 export const displayName = (p: Player) => (p.nickname ? `${p.nickname}${p.name}` : p.name);
 
 export const ownedProperties = (s: GameState, playerId: number): string[] =>
-  Object.keys(s.owners).filter(id => s.owners[id] === playerId);
+  Object.keys(s.owners).filter((id) => s.owners[id] === playerId);
 
 export const totalAssets = (s: GameState, playerId: number): number =>
   s.players[playerId].money +
   ownedProperties(s, playerId).reduce((sum, id) => sum + PROPERTY_INDEX[id].def.price, 0);
 
 export const fighterOf = (p: Player): Fighter => ({
-  name: p.name, level: p.level, hp: p.hp, maxHp: p.maxHp,
-  atk: p.atk + p.weapon, def: p.def + p.armor, spd: p.spd,
+  name: p.name,
+  level: p.level,
+  hp: p.hp,
+  maxHp: p.maxHp,
+  atk: p.atk + p.weapon,
+  def: p.def + p.armor,
+  spd: p.spd,
 });
 
 /** いま操作すべきプレイヤー */
 export const actorId = (s: GameState): number => {
+  if (s.phase === 'reaction' && s.threat) return s.threat.target;
   if (s.phase === 'battle' && s.battle) {
     const b = s.battle;
     if (!b.winner && b.kind === 'pvp' && b.moveA !== null && b.defender !== null) return b.defender;
@@ -44,7 +62,7 @@ export const legalSteps = (s: GameState): string[] => {
   if (s.phase !== 'moving') return [];
   const ns = neighbors(currentPlayer(s).pos);
   const prev = s.path[s.path.length - 2];
-  const forward = ns.filter(n => n !== prev);
+  const forward = ns.filter((n) => n !== prev);
   return forward.length ? forward : ns; // 行き止まりなら引き返せる
 };
 
@@ -60,7 +78,7 @@ export const availableSpoils = (s: GameState): SpoilsChoice[] => {
   const out: SpoilsChoice[] = [];
   if (loser.money > 0) out.push('money');
   if (ownedProperties(s, loser.id).length) out.push('property');
-  if (loser.cards.length) out.push('card');
+  if (loser.cards.length && s.players[s.spoils.winner].cards.length < HAND_MAX) out.push('card');
   out.push('nickname');
   return out;
 };
@@ -85,15 +103,17 @@ const popup = (s: GameState, p: Popup) => {
   s.phase = 'event';
   say(s, `${p.title} ${p.lines.join(' ')}`);
 };
-const others = (s: GameState, p: Player) => s.players.filter(o => o.id !== p.id);
+const others = (s: GameState, p: Player) => s.players.filter((o) => o.id !== p.id);
 const yen = (n: number) => `${n.toLocaleString()}万円`;
 
 const isUnderdog = (s: GameState, p: Player) =>
-  s.players.length > 1 && others(s, p).every(o => totalAssets(s, o.id) > totalAssets(s, p.id));
+  s.players.length > 1 && others(s, p).every((o) => totalAssets(s, o.id) > totalAssets(s, p.id));
 
 const settleDebt = (s: GameState, p: Player) => {
   while (p.money < 0) {
-    const mine = ownedProperties(s, p.id).sort((a, b) => PROPERTY_INDEX[a].def.price - PROPERTY_INDEX[b].def.price);
+    const mine = ownedProperties(s, p.id).sort(
+      (a, b) => PROPERTY_INDEX[a].def.price - PROPERTY_INDEX[b].def.price,
+    );
     if (!mine.length) return;
     const def = PROPERTY_INDEX[mine[0]].def;
     delete s.owners[mine[0]];
@@ -120,15 +140,37 @@ const gainExp = (s: GameState, p: Player, amount: number): string[] => {
 };
 
 const pickDestination = (s: GameState, from: string): string => {
-  const cands = STATIONS.filter(st => st.kind === 'property' && st.id !== s.destination && distance(from, st.id) >= 4);
+  const cands = STATIONS.filter(
+    (st) => st.kind === 'property' && st.id !== s.destination && distance(from, st.id) >= 4,
+  );
   return pick(s, cands).id;
 };
 
-const startBattle = (s: GameState, kind: Battle['kind'], defender: number | null, monster: Monster | null) => {
+const startBattle = (
+  s: GameState,
+  kind: Battle['kind'],
+  defender: number | null,
+  monster: Monster | null,
+  remote = false,
+) => {
   const p = currentPlayer(s);
   s.battle = {
-    kind, attacker: p.id, defender, monster, stationId: p.pos,
-    round: 1, moveA: null, last: null, log: [], winner: null,
+    kind,
+    attacker: p.id,
+    defender,
+    monster,
+    stationId: p.pos,
+    remote,
+    charge: [
+      p.job === 'driver' ? 2 : 1,
+      monster ? 2 : defender !== null && s.players[defender].job === 'driver' ? 2 : 1,
+    ],
+    intent: monster ? monsterMove(monster, () => rand(s)) : null,
+    round: 1,
+    moveA: null,
+    last: null,
+    log: [],
+    winner: null,
   };
   s.phase = 'battle';
   const foe = monster ? monster.name : s.players[defender!].name;
@@ -139,15 +181,20 @@ const startBattle = (s: GameState, kind: Battle['kind'], defender: number | null
 const settleBattle = (s: GameState) => {
   const b = s.battle!;
   const a = s.players[b.attacker];
-  const out = (line: string) => { b.log.push(line); say(s, line); };
+  const out = (line: string) => {
+    b.log.push(line);
+    say(s, line);
+  };
   const knockOut = (loser: Player) => {
-    loser.skip += 1;
+    loser.skip = Math.max(1, loser.skip);
+    if (loser.cards.length < HAND_MAX) loser.cards.push('guard');
     loser.hp = loser.maxHp;
     out(`${loser.name}は目を回した… 1回休み`);
   };
   if (b.kind === 'pvp') {
     const d = s.players[b.defender!];
     const [w, l] = b.winner === 'a' ? [a, d] : [d, a];
+    w.wins++;
     out(`${w.name}の勝ち！`);
     gainExp(s, w, 10 + l.level * 8).forEach(out);
     knockOut(l);
@@ -157,7 +204,10 @@ const settleBattle = (s: GameState) => {
   const m = b.monster!;
   if (b.winner === 'a') {
     out(`${m.name}をやっつけた！ ${yen(m.gold)}を手に入れた`);
+    a.wins++;
     a.money += m.gold;
+    const loot = drawCard(s, a);
+    if (loot) out('「' + CARDS[loot].name + '」を拾った！');
     gainExp(s, a, m.exp).forEach(out);
     if (b.kind === 'boss') {
       delete s.occupied[b.stationId];
@@ -172,12 +222,41 @@ const settleBattle = (s: GameState) => {
   }
 };
 
-const doBattleRound = (s: GameState, ma: Move, mb: Move) => {
+const doBattleRound = (s: GameState, ma: Move, mb: Move, cardA?: number, cardB?: number) => {
   const b = s.battle!;
   const a = s.players[b.attacker];
   const d = b.defender !== null ? s.players[b.defender] : null;
-  const fb: Fighter = d ? fighterOf(d) : b.monster!;
-  const res = resolveRound(fighterOf(a), fb, ma, mb, () => rand(s));
+  const fa = fighterOf(a),
+    fb: Fighter = d ? fighterOf(d) : { ...b.monster! };
+  const boost = (p: Player, index?: number) => {
+    if (index === undefined) return;
+    const [card] = p.cards.splice(index, 1);
+    b.log.push(p.name + 'の「' + CARDS[card].name + '」！');
+    return card;
+  };
+  const leftCard = boost(a, cardA),
+    rightCard = d ? boost(d, cardB) : undefined;
+  b.played = [leftCard ?? null, rightCard ?? null];
+  // Monster overdrive is visible before the player commits. Draining
+  // charge this round breaks it before damage is calculated.
+  prepare(b, a, ma, fa, fb, leftCard);
+  if (d) prepare(b, d, mb, fb, fa, rightCard);
+  else {
+    if (b.charge[1] >= 3) {
+      fb.atk += b.kind === 'boss' ? 5 : 3;
+      b.log.push(fb.name + 'が暴走！');
+    }
+    b.charge[1] += mb === 'special' ? -2 : 1;
+  }
+  b.charge.forEach((v, i) => {
+    b.charge[i] = Math.min(3, Math.max(0, v));
+  });
+  fa.def = Math.max(0, fa.def);
+  fb.def = Math.max(0, fb.def);
+  const res = resolveRound(fa, fb, ma, mb, () => rand(s));
+  b.exchange = { hp: [fa.hp, fb.hp], strikes: res.strikes };
+  b.damage = [fa.hp - res.a.hp, fb.hp - res.b.hp];
+  b.cardA = undefined;
   a.hp = res.a.hp;
   if (d) d.hp = res.b.hp;
   else b.monster!.hp = res.b.hp;
@@ -185,11 +264,20 @@ const doBattleRound = (s: GameState, ma: Move, mb: Move) => {
   b.last = { a: ma, b: mb };
   b.moveA = null;
   b.round++;
-  const bHp = res.b.hp, bMax = fb.maxHp;
+  const bHp = res.b.hp,
+    bMax = fb.maxHp;
   if (a.hp <= 0) b.winner = 'b';
   else if (bHp <= 0) b.winner = 'a';
-  else if (b.round > MAX_ROUNDS) b.winner = a.hp / a.maxHp > bHp / bMax ? 'a' : 'b';
+  else if (b.round > MAX_ROUNDS) {
+    b.verdict = [a.hp, bHp];
+    b.winner = a.hp / a.maxHp > bHp / bMax ? 'a' : 'b';
+    b.log.push('残りHPの割合で判定！');
+  }
   if (b.winner) settleBattle(s);
+  else if (b.monster) {
+    const intent = monsterMove(b.monster, () => rand(s));
+    b.intent = b.charge[1] === 0 ? 'defend' : intent === 'special' && b.charge[1] < 2 ? 'attack' : intent;
+  }
 };
 
 const drawCard = (s: GameState, p: Player): CardId | null => {
@@ -204,7 +292,9 @@ const arriveAtDestination = (s: GameState) => {
   const st = stationById(p.pos);
   const prize = 500 + 300 * yearOf(s) + ri(s, 5) * 50;
   p.money += prize;
+  p.goals++;
   const lines = [`${p.name}が${st.name}駅に一番乗り！`, `賞金${yen(prize)}を手に入れた`];
+  lines.push(...gainExp(s, p, 8));
   const rivals = others(s, p);
   if (rivals.length) {
     const far = rivals.reduce((x, y) => (distance(y.pos, st.id) > distance(x.pos, st.id) ? y : x));
@@ -216,6 +306,16 @@ const arriveAtDestination = (s: GameState) => {
   popup(s, { title: '目的地に到着！', lines, icon: 'flag', next: 'square' });
 };
 
+export function encounter(s: GameState, id: string) {
+  const st = stationById(id);
+  return (
+    s.occupied[id] ||
+    (st.kind === 'wild'
+      ? wildMonster(st.region, yearOf(s), () => ((st.x + st.y + yearOf(s)) % 2) * 0.5)
+      : null)
+  );
+}
+
 const squareEffect = (s: GameState) => {
   const p = currentPlayer(s);
   const st = stationById(p.pos);
@@ -224,35 +324,54 @@ const squareEffect = (s: GameState) => {
   switch (st.kind) {
     case 'property': {
       if (s.occupied[st.id]) return startBattle(s, 'boss', null, s.occupied[st.id]);
-      if (st.properties.some(d => s.owners[d.id] === undefined)) { s.phase = 'buy'; return; }
+      if (st.properties.some((d) => s.owners[d.id] === undefined)) {
+        s.phase = 'buy';
+        return;
+      }
       const owner = s.owners[st.properties[0].id];
-      const monopoly = st.properties.every(d => s.owners[d.id] === owner);
+      const monopoly = st.properties.every((d) => s.owners[d.id] === owner);
       if (monopoly && owner !== p.id) {
         const toll = Math.round(st.properties.reduce((sum, d) => sum + d.price, 0) * 0.1);
         p.money -= toll;
         s.players[owner].money += toll;
         return popup(s, {
-          title: '独占駅の通行料', icon: 'loss', next: 'endTurn',
+          title: '独占駅の通行料',
+          icon: 'loss',
+          next: 'endTurn',
           lines: [`ここは${s.players[owner].name}の独占駅！`, `${p.name}は${yen(toll)}を支払った`],
         });
       }
       return endTurn(s);
     }
     case 'blue': {
-      const amt = (60 + ri(s, 10) * 10) * year;
+      const amt = (60 + ri(s, 10) * 10) * year * (season(s) === '夏' ? 2 : 1);
       p.money += amt;
-      return popup(s, { title: 'プラス駅', lines: [`${p.name}は${yen(amt)}を手に入れた`], icon: 'coin', next: 'endTurn' });
+      return popup(s, {
+        title: 'プラス駅',
+        lines: [`${p.name}は${yen(amt)}を手に入れた`],
+        icon: 'coin',
+        next: 'endTurn',
+      });
     }
     case 'red': {
-      const amt = (40 + ri(s, 9) * 10) * year;
+      const amt = (40 + ri(s, 9) * 10) * year * (season(s) === '冬' ? 2 : 1);
       p.money -= amt;
-      return popup(s, { title: 'マイナス駅', lines: [`${p.name}は${yen(amt)}を失った`], icon: 'loss', next: 'endTurn' });
+      return popup(s, {
+        title: 'マイナス駅',
+        lines: [`${p.name}は${yen(amt)}を失った`],
+        icon: 'loss',
+        next: 'endTurn',
+      });
     }
     case 'yellow': {
       const id = drawCard(s, p);
       return popup(s, {
-        title: 'カード駅', icon: 'card', next: 'endTurn',
-        lines: id ? [`${p.name}は「${CARDS[id].name}」を手に入れた`, CARDS[id].text] : ['カードがいっぱいで持てなかった…'],
+        title: 'カード駅',
+        icon: 'card',
+        next: 'endTurn',
+        lines: id
+          ? [`${p.name}は「${CARDS[id].name}」を手に入れた`, CARDS[id].text]
+          : ['カードがいっぱいで持てなかった…'],
       });
     }
     case 'shop':
@@ -261,15 +380,15 @@ const squareEffect = (s: GameState) => {
       s.phase = 'shop';
       return;
     case 'wild':
-      return startBattle(s, 'wild', null, wildMonster(st.region, year, () => rand(s)));
+      return startBattle(s, 'wild', null, encounter(s, st.id));
   }
 };
 
 const land = (s: GameState) => {
   const p = currentPlayer(s);
-  const here = others(s, p).filter(o => o.pos === p.pos);
+  const here = others(s, p).filter((o) => o.pos === p.pos);
   if (here.length) {
-    s.duelTargets = here.map(o => o.id);
+    s.duelTargets = here.map((o) => o.id);
     s.phase = 'duelOffer';
     return;
   }
@@ -304,14 +423,24 @@ const jinxMischief = (s: GameState, p: Player) => {
     p.money -= amt;
     line = `「ツケにしといたよ！」 ${yen(amt)}の借金がふえた`;
   }
-  popup(s, { title: `やくびょんのいたずら`, lines: [`${p.name}に取り憑いたやくびょんが…`, line], icon: 'jinx', next: 'endTurn' });
+  popup(s, {
+    title: `やくびょんのいたずら`,
+    lines: [`${p.name}に取り憑いたやくびょんが…`, line],
+    icon: 'jinx',
+    next: 'endTurn',
+  });
 };
 
 const spawnBoss = (s: GameState) => {
   if (Object.keys(s.occupied).length >= 2 || rand(s) >= 0.2) return;
-  const cands = STATIONS.filter(st =>
-    st.kind === 'property' && !s.occupied[st.id] && st.id !== s.destination && st.id !== START_STATION &&
-    s.players.every(p => p.pos !== st.id));
+  const cands = STATIONS.filter(
+    (st) =>
+      st.kind === 'property' &&
+      !s.occupied[st.id] &&
+      st.id !== s.destination &&
+      st.id !== START_STATION &&
+      s.players.every((p) => p.pos !== st.id),
+  );
   if (!cands.length) return;
   const st = pick(s, cands);
   const boss = bossMonster(yearOf(s), () => rand(s));
@@ -322,13 +451,17 @@ const spawnBoss = (s: GameState) => {
 export const stationIncome = (s: GameState, playerId: number, stationId: string): number => {
   if (s.occupied[stationId]) return 0;
   const st = stationById(stationId);
-  const mine = st.properties.filter(d => s.owners[d.id] === playerId);
+  const mine = st.properties.filter((d) => s.owners[d.id] === playerId);
   const base = mine.reduce((sum, d) => sum + (d.price * d.rate) / 100, 0);
-  return Math.round(base * (mine.length && mine.length === st.properties.length ? 2 : 1));
+  return Math.round(
+    base *
+      (s.players[playerId].job === 'trader' ? 1.25 : 1) *
+      (mine.length && mine.length === st.properties.length ? 2 : 1),
+  );
 };
 
 const doSettlement = (s: GameState) => {
-  const rows: SettlementRow[] = s.players.map(p => {
+  const rows: SettlementRow[] = s.players.map((p) => {
     const income = STATIONS.reduce((sum, st) => sum + stationIncome(s, p.id, st.id), 0);
     p.money += income;
     p.hp = p.maxHp;
@@ -360,6 +493,10 @@ const startTurn = (s: GameState) => {
     say(s, `${p.name}は1回休み`);
     if (nextSeat(s)) return;
   }
+  const p = currentPlayer(s);
+  const id = s.month > 0 ? drawCard(s, p) : null;
+  if (id) say(s, p.name + 'に「' + CARDS[id].name + '」が届いた');
+  p.hp = Math.min(p.maxHp, p.hp + 2);
   s.phase = 'turnStart';
 };
 
@@ -389,29 +526,81 @@ const playCard = (s: GameState, index: number, targetId?: number): boolean => {
   const id = p.cards[index];
   if (s.cardUsed || id === undefined) return false;
   const def = CARDS[id];
-  const t = def.needsTarget ? s.players.find(o => o.id === targetId && o.id !== p.id) : undefined;
+  const t = def.needsTarget ? s.players.find((o) => o.id === targetId && o.id !== p.id) : undefined;
   if (def.needsTarget && !t) return false;
+  if (id === 'guard' && s.jinx !== p.id) return false;
   p.cards.splice(index, 1);
   s.cardUsed = true;
+  if (t && (t.cards.length >= 2 || t.cards.includes('guard'))) {
+    s.threat = { id, target: t.id };
+    s.phase = 'reaction';
+    say(s, p.name + 'が' + t.name + 'に「' + def.name + '」！');
+    return true;
+  }
+  return resolveCard(s, id, t);
+};
+
+function resolveCard(s: GameState, id: CardId, t?: Player) {
+  const p = currentPlayer(s),
+    def = CARDS[id];
   const year = yearOf(s);
   const lines: string[] = [];
   switch (id) {
-    case 'express': s.diceCount = 2; lines.push('サイコロが2個になった！'); break;
-    case 'limited': s.diceCount = 3; lines.push('サイコロが3個になった！'); break;
-    case 'bento': p.hp = p.maxHp; lines.push('HPが全回復した！'); break;
+    case 'challenge':
+      startBattle(s, 'pvp', t!.id, null, true);
+      return true;
+    case 'guard':
+      s.jinx = null;
+      lines.push('やくびょんを追い払った！');
+      break;
+    case 'switch':
+      [p.pos, t!.pos] = [t!.pos, p.pos];
+      lines.push(
+        p.name +
+          'は' +
+          stationById(p.pos).name +
+          '駅、' +
+          t!.name +
+          'は' +
+          stationById(t!.pos).name +
+          '駅へ！',
+      );
+      break;
+    case 'stop':
+      s.diceCount = 0;
+      lines.push('次の出目は必ず1！');
+      break;
+    case 'express':
+      s.diceCount = 2;
+      lines.push('サイコロが2個になった！');
+      break;
+    case 'limited':
+      s.diceCount = 3;
+      lines.push('サイコロが3個になった！');
+      break;
+    case 'bento':
+      p.hp = p.maxHp;
+      lines.push('HPが全回復した！');
+      break;
     case 'warp': {
-      const near = STATIONS.filter(st => { const d = distance(st.id, s.destination); return d >= 1 && d <= 3; });
+      const near = STATIONS.filter((st) => {
+        const d = distance(st.id, s.destination);
+        return d >= 1 && d <= 3;
+      });
       p.pos = pick(s, near).id;
       lines.push(`${stationById(p.pos).name}駅までひとっとび！`);
       break;
     }
     case 'blow': {
-      const far = STATIONS.filter(st => distance(st.id, t!.pos) >= 6);
+      const far = STATIONS.filter((st) => distance(st.id, t!.pos) >= 6);
       t!.pos = pick(s, far).id;
       lines.push(`${t!.name}は${stationById(t!.pos).name}駅まで吹き飛ばされた！`);
       break;
     }
-    case 'bind': t!.skip += 2; lines.push(`${t!.name}は2回休みになった！`); break;
+    case 'bind':
+      t!.skip = 2;
+      lines.push(`${t!.name}は2回休みになった！`);
+      break;
     case 'debt': {
       const amt = 150 * year;
       t!.money -= amt;
@@ -429,20 +618,24 @@ const playCard = (s: GameState, index: number, targetId?: number): boolean => {
       break;
     }
     case 'shred': {
-      const n = t!.cards.length;
-      t!.cards = [];
+      const n = Math.min(2, t!.cards.length);
+      for (let i = 0; i < n; i++) t!.cards.splice(ri(s, t!.cards.length), 1);
       lines.push(`${t!.name}のカード${n}枚がこなごなになった！`);
       break;
     }
-    case 'pass': s.jinx = t!.id; lines.push(`やくびょんが${t!.name}に取り憑いた！`); break;
+    case 'pass':
+      s.jinx = t!.id;
+      lines.push(`やくびょんが${t!.name}に取り憑いた！`);
+      break;
   }
   popup(s, { title: `${p.name}は「${def.name}」を使った`, lines, icon: 'card', next: 'turnStart' });
   return true;
-};
+}
 
 const applySpoils = (s: GameState, choice: SpoilsChoice): boolean => {
   if (!s.spoils || !availableSpoils(s).includes(choice)) return false;
-  const w = s.players[s.spoils.winner], l = s.players[s.spoils.loser];
+  const w = s.players[s.spoils.winner],
+    l = s.players[s.spoils.loser];
   let line: string;
   if (choice === 'money') {
     const amt = Math.floor(l.money * 0.3);
@@ -450,7 +643,9 @@ const applySpoils = (s: GameState, choice: SpoilsChoice): boolean => {
     w.money += amt;
     line = `${l.name}から${yen(amt)}をうばった！`;
   } else if (choice === 'property') {
-    const best = ownedProperties(s, l.id).sort((a, b) => PROPERTY_INDEX[b].def.price - PROPERTY_INDEX[a].def.price)[0];
+    const best = ownedProperties(s, l.id).sort(
+      (a, b) => PROPERTY_INDEX[b].def.price - PROPERTY_INDEX[a].def.price,
+    )[0];
     s.owners[best] = w.id;
     line = `${l.name}の「${PROPERTY_INDEX[best].def.name}」をうばった！`;
   } else if (choice === 'card') {
@@ -458,11 +653,16 @@ const applySpoils = (s: GameState, choice: SpoilsChoice): boolean => {
     if (w.cards.length < HAND_MAX) w.cards.push(id);
     line = `${l.name}の「${CARDS[id].name}」をうばった！`;
   } else {
-    l.nickname = pick(s, NICKNAMES.filter(n => n !== l.nickname));
+    l.nickname = pick(
+      s,
+      NICKNAMES.filter((n) => n !== l.nickname),
+    );
     line = `${l.name}は今日から「${displayName(l)}」だ！`;
   }
+  const next = w.id === s.turn ? (s.battle?.remote ? 'turnStart' : 'square') : 'endTurn';
   s.battle = null;
-  popup(s, { title: `${w.name}の戦利品`, lines: [line], icon: 'skull', next: 'endTurn' });
+  s.spoils = null;
+  popup(s, { title: `${w.name}の戦利品`, lines: [line], icon: 'skull', next });
   return true;
 };
 
@@ -471,7 +671,7 @@ const apply = (s: GameState, a: Action): boolean => {
   switch (a.type) {
     case 'roll': {
       if (s.phase !== 'turnStart') return false;
-      s.dice = Array.from({ length: s.diceCount }, () => 1 + ri(s, 6));
+      s.dice = !s.diceCount ? [1] : Array.from({ length: s.diceCount }, () => 1 + ri(s, 6));
       s.stepsLeft = s.dice.reduce((x, y) => x + y, 0);
       s.path = [p.pos];
       s.phase = 'moving';
@@ -484,7 +684,7 @@ const apply = (s: GameState, a: Action): boolean => {
       s.path.push(a.to);
       s.stepsLeft--;
       if (s.jinx === p.id) {
-        const victim = others(s, p).find(o => o.pos === a.to);
+        const victim = others(s, p).find((o) => o.pos === a.to);
         if (victim) {
           s.jinx = victim.id;
           s.jinxDone = false;
@@ -509,7 +709,7 @@ const apply = (s: GameState, a: Action): boolean => {
       p.money -= info.def.price;
       s.owners[a.propertyId] = p.id;
       say(s, `${p.name}は「${info.def.name}」を${yen(info.def.price)}で買った`);
-      if (stationById(p.pos).properties.every(d => s.owners[d.id] !== undefined)) endTurn(s);
+      if (stationById(p.pos).properties.every((d) => s.owners[d.id] !== undefined)) endTurn(s);
       return true;
     }
     case 'skipBuy':
@@ -517,7 +717,7 @@ const apply = (s: GameState, a: Action): boolean => {
       endTurn(s);
       return true;
     case 'shopBuy': {
-      const item = SHOP_ITEMS.find(i => i.id === a.itemId);
+      const item = SHOP_ITEMS.find((i) => i.id === a.itemId);
       if (s.phase !== 'shop' || !item) return false;
       const price = itemPrice(p, item);
       if (p.money < price || (item.card && p.cards.length >= HAND_MAX)) return false;
@@ -535,14 +735,40 @@ const apply = (s: GameState, a: Action): boolean => {
     case 'useCard':
       if (s.phase !== 'turnStart') return false;
       return playCard(s, a.index, a.targetId);
+    case 'react': {
+      if (s.phase !== 'reaction' || !s.threat) return false;
+      const { id, target } = s.threat,
+        t = s.players[target];
+      const indices = Array.from(new Set(a.discard));
+      if (indices.length !== a.discard.length || indices.some((i) => !Number.isInteger(i) || !t.cards[i]))
+        return false;
+      s.threat = null;
+      if (!indices.length) return resolveCard(s, id, t);
+      if (indices.length !== 2 && !(indices.length === 1 && t.cards[indices[0]] === 'guard')) return false;
+      indices.sort((x, y) => y - x).forEach((i) => t.cards.splice(i, 1));
+      popup(s, {
+        title: '妨害を防いだ！',
+        lines: [t.name + 'は手札を' + indices.length + '枚使って「' + CARDS[id].name + '」を無効にした！'],
+        icon: 'card',
+        next: 'turnStart',
+      });
+      return true;
+    }
     case 'battleMove': {
       const b = s.battle;
       if (s.phase !== 'battle' || !b || b.winner) return false;
+      const acting = s.players[actorId(s)];
+      if (a.card !== undefined && (!Number.isInteger(a.card) || !acting.cards[a.card])) return false;
+      if (a.move === 'special' && !canSpecial(b, acting)) return false;
       if (b.kind === 'pvp') {
-        if (b.moveA === null) { b.moveA = a.move; return true; }
-        doBattleRound(s, b.moveA, a.move);
+        if (b.moveA === null) {
+          b.moveA = a.move;
+          b.cardA = a.card;
+          return true;
+        }
+        doBattleRound(s, b.moveA, a.move, b.cardA, a.card);
       } else {
-        doBattleRound(s, a.move, monsterMove(b.monster!, () => rand(s)));
+        doBattleRound(s, a.move, b.intent!, a.card);
       }
       return true;
     }
@@ -560,13 +786,18 @@ const apply = (s: GameState, a: Action): boolean => {
       }
       if (s.phase === 'settlement') {
         s.settlement = null;
-        if (s.month / 12 >= s.years) { s.phase = 'gameOver'; say(s, 'ゲーム終了！'); }
-        else startTurn(s);
+        if (s.month / 12 >= s.years) {
+          s.phase = 'gameOver';
+          say(s, 'ゲーム終了！');
+        } else startTurn(s);
         return true;
       }
       if (s.phase === 'battle' && s.battle && s.battle.winner) {
         if (s.battle.kind === 'pvp') s.phase = 'battleSpoils';
-        else endTurn(s);
+        else if (s.battle.kind === 'boss' && s.battle.winner === 'a') {
+          s.battle = null;
+          squareEffect(s);
+        } else endTurn(s);
         return true;
       }
       return false;
@@ -577,16 +808,57 @@ const apply = (s: GameState, a: Action): boolean => {
 export const createGame = (opts: GameOptions): GameState => {
   const s: GameState = {
     seed: opts.seed | 0,
-    players: opts.seats.slice(0, 4).map((seat, i): Player => ({
-      id: i, name: seat.name, nickname: null, kind: seat.kind, color: PLAYER_COLORS[i],
-      pos: START_STATION, money: 1000,
-      level: 1, exp: 0, hp: 30, maxHp: 30, atk: 6, def: 4, spd: 5, weapon: 0, armor: 0,
-      cards: [], skip: 0,
-    })),
-    turn: 0, month: 0, years: Math.max(1, opts.years), phase: 'turnStart',
-    dice: [], diceCount: 1, stepsLeft: 0, path: [],
-    destination: '', owners: {}, occupied: {}, jinx: null, jinxDone: false, cardUsed: false,
-    duelTargets: [], battle: null, spoils: null, popup: null, settlement: null,
+    players: opts.seats.slice(0, 4).map((seat, i): Player => {
+      const job = seat.job || jobs[i],
+        j = JOBS[job];
+      return {
+        job,
+        goals: 0,
+        wins: 0,
+        id: i,
+        name: seat.name,
+        nickname: null,
+        kind: seat.kind,
+        color: PLAYER_COLORS[i],
+        pos: START_STATION,
+        money: 1000,
+        level: 1,
+        exp: 0,
+        hp: j.hp,
+        maxHp: j.hp,
+        atk: j.atk,
+        def: j.def,
+        spd: j.spd,
+        weapon: 0,
+        armor: 0,
+        cards: [
+          'express',
+          'challenge',
+          job === 'mage' ? 'bind' : job === 'trader' ? 'debt' : job === 'ninja' ? 'switch' : 'stop',
+        ],
+        skip: 0,
+      };
+    }),
+    threat: null,
+    turn: 0,
+    month: 0,
+    years: Math.max(1, opts.years),
+    phase: 'turnStart',
+    dice: [],
+    diceCount: 1,
+    stepsLeft: 0,
+    path: [],
+    destination: '',
+    owners: {},
+    occupied: {},
+    jinx: null,
+    jinxDone: false,
+    cardUsed: false,
+    duelTargets: [],
+    battle: null,
+    spoils: null,
+    popup: null,
+    settlement: null,
     log: [],
   };
   s.destination = pickDestination(s, START_STATION);

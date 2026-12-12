@@ -1,5 +1,4 @@
-export type Region =
-  | 'hokkaido' | 'tohoku' | 'kanto' | 'chubu' | 'kansai' | 'chugoku' | 'shikoku' | 'kyushu';
+export type Region = 'hokkaido' | 'tohoku' | 'kanto' | 'chubu' | 'kansai' | 'chugoku' | 'shikoku' | 'kyushu';
 
 export type StationKind = 'property' | 'blue' | 'red' | 'yellow' | 'shop' | 'wild';
 
@@ -20,9 +19,22 @@ export interface Station {
   properties: PropertyDef[];
 }
 
+export type Job = 'driver' | 'mage' | 'trader' | 'ninja';
 export type CardId =
-  | 'express' | 'limited' | 'warp' | 'bento'
-  | 'blow' | 'bind' | 'debt' | 'steal' | 'shred' | 'pass';
+  | 'guard'
+  | 'challenge'
+  | 'switch'
+  | 'stop'
+  | 'express'
+  | 'limited'
+  | 'warp'
+  | 'bento'
+  | 'blow'
+  | 'bind'
+  | 'debt'
+  | 'steal'
+  | 'shred'
+  | 'pass';
 
 export interface CardDef {
   id: CardId;
@@ -57,6 +69,9 @@ export type SeatKind = 'human' | 'cpu';
 export interface Player {
   id: number;
   name: string;
+  job: Job;
+  wins: number;
+  goals: number;
   nickname: string | null;
   kind: SeatKind;
   color: string;
@@ -77,6 +92,13 @@ export interface Player {
 
 export type Move = 'attack' | 'defend' | 'special' | 'counter';
 
+export type Side = 0 | 1;
+export interface Strike {
+  from: Side;
+  reflected: boolean;
+  damage: number;
+}
+
 export interface Battle {
   kind: 'pvp' | 'wild' | 'boss';
   attacker: number;
@@ -84,6 +106,15 @@ export interface Battle {
   monster: Monster | null;
   stationId: string;
   round: number;
+  charge: [number, number];
+  cardA?: number;
+  intent: Move | null;
+  remote: boolean;
+  // Captured after card effects, before damage, KO recovery or level ups.
+  exchange?: { hp: [number, number]; strikes: Strike[] };
+  damage?: [number, number];
+  played?: [CardId | null, CardId | null];
+  verdict?: [number, number];
   moveA: Move | null; // PvPで先に入力された攻撃側の手（相手には見せない）
   last: { a: Move; b: Move } | null;
   log: string[];
@@ -91,8 +122,17 @@ export interface Battle {
 }
 
 export type Phase =
-  | 'turnStart' | 'moving' | 'duelOffer' | 'buy' | 'shop'
-  | 'battle' | 'battleSpoils' | 'event' | 'settlement' | 'gameOver';
+  | 'reaction'
+  | 'turnStart'
+  | 'moving'
+  | 'duelOffer'
+  | 'buy'
+  | 'shop'
+  | 'battle'
+  | 'battleSpoils'
+  | 'event'
+  | 'settlement'
+  | 'gameOver';
 
 export type PopupIcon = 'coin' | 'loss' | 'card' | 'flag' | 'jinx' | 'level' | 'skull' | 'info';
 
@@ -129,6 +169,7 @@ export interface GameState {
   jinx: number | null;
   jinxDone: boolean;
   cardUsed: boolean;
+  threat: { id: CardId; target: number } | null;
   duelTargets: number[];
   battle: Battle | null;
   spoils: { winner: number; loser: number } | null;
@@ -146,13 +187,14 @@ export type Action =
   | { type: 'useCard'; index: number; targetId?: number }
   | { type: 'duel'; targetId: number }
   | { type: 'skipDuel' }
-  | { type: 'battleMove'; move: Move }
+  | { type: 'react'; discard: number[] }
+  | { type: 'battleMove'; move: Move; card?: number }
   | { type: 'spoils'; choice: SpoilsChoice }
   | { type: 'shopBuy'; itemId: string }
   | { type: 'leaveShop' };
 
 export interface GameOptions {
-  seats: { name: string; kind: SeatKind }[];
+  seats: { name: string; kind: SeatKind; job?: Job }[];
   years: number;
   seed: number;
 }
