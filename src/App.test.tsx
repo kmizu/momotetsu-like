@@ -4,6 +4,21 @@ import App from './App';
 const click = (text: string | RegExp) => fireEvent.click(screen.getByText(text));
 beforeEach(() => localStorage.clear());
 
+test('メニューは閉じるボタンとゲームに戻るボタンのどちらでも手番を変えずに閉じられる', () => {
+  render(<App />);
+  click('はじめから');
+  click('出発進行！');
+  const saved = localStorage.getItem('rail-stars-v1');
+  for (const name of ['閉じる', 'ゲームに戻る']) {
+    fireEvent.click(screen.getByLabelText('メニュー'));
+    expect(screen.getByRole('dialog', { name: 'メニュー' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText('サイコロをふる')).toBeEnabled();
+    expect(localStorage.getItem('rail-stars-v1')).toBe(saved);
+  }
+});
+
 test('タイトルから出発して、サイコロの途中で再開できる', () => {
   render(<App />);
   expect(screen.getByAltText(/れっしゃ大乱闘/)).toBeInTheDocument();

@@ -322,7 +322,7 @@ export default function App() {
           {menu === 'routes' && <RouteList {...{ s, run, close }} />}
           {menu === 'cards' && <Cards {...props} close={close} />}
           {menu === 'menu' && (
-            <Panel title="メニュー" close={close}>
+            <Panel title="メニュー" extra="pause-menu" close={close}>
               <small>
                 {yearOf(s)}年目 {monthOf(s)}月 ／ 全{s.years}年　
                 {failed ? '保存できなかったよ' : '自動保存済み'}
@@ -346,6 +346,10 @@ export default function App() {
               <button onClick={() => open('quit')}>
                 <LogOut />
                 タイトルへ
+              </button>
+              <button className="gold" onClick={close}>
+                <Play />
+                ゲームに戻る
               </button>
             </Panel>
           )}
